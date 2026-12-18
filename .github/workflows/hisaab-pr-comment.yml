@@ -1,0 +1,57 @@
+# Example: post the monthly cost change of an OCI Terraform PR as a comment.
+# Copy into your Terraform repo's .github/workflows/ and adjust credentials.
+name: hisaab
+
+on:
+  pull_request:
+    paths: ["**.tf"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false   # keep `terraform show -json` output clean
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install hisaab
+        run: |
+          pip install "git+https://github.com/moostoopha/hisaab.git"
+          hisaab --refresh-prices   # optional: today's Oracle list prices
+
+      - name: Terraform plan
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -out=tfplan
+          terraform show -json tfplan > plan.json
+        # env: OCI credentials (e.g. OIDC / API key from secrets) go here
+
+      - name: Cost estimate
+        id: hisaab
+        run: |
+          set +e
+          hisaab plan.json --format markdown --fail-over 500 > hisaab.md
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat hisaab.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on PR
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: hisaab
+          path: hisaab.md
+
+      - name: Block big increases
+        if: steps.hisaab.outputs.exit == '1'
+        run: |
+          echo "This change adds more than 500 USD/month. Get budget sign-off first."
+          exit 1

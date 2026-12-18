@@ -1,0 +1,243 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.5",
+  "resource_changes": [
+    {
+      "address": "oci_core_instance.app",
+      "mode": "managed",
+      "type": "oci_core_instance",
+      "name": "app",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "shape": "VM.Standard.E4.Flex",
+          "shape_config": [
+            {
+              "ocpus": 2,
+              "memory_in_gbs": 16
+            }
+          ],
+          "source_details": [
+            {
+              "boot_volume_size_in_gbs": 50
+            }
+          ]
+        },
+        "after": {
+          "shape": "VM.Standard.E5.Flex",
+          "shape_config": [
+            {
+              "ocpus": 4,
+              "memory_in_gbs": 32
+            }
+          ],
+          "source_details": [
+            {
+              "boot_volume_size_in_gbs": 50
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "oci_core_instance.arm_worker",
+      "mode": "managed",
+      "type": "oci_core_instance",
+      "name": "arm_worker",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "shape": "VM.Standard.A1.Flex",
+          "shape_config": [
+            {
+              "ocpus": 4,
+              "memory_in_gbs": 24
+            }
+          ],
+          "source_details": [
+            {
+              "boot_volume_size_in_gbs": 100,
+              "boot_volume_vpus_per_gb": 20
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "oci_core_volume.data",
+      "mode": "managed",
+      "type": "oci_core_volume",
+      "name": "data",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "size_in_gbs": 1024,
+          "vpus_per_gb": 20
+        }
+      }
+    },
+    {
+      "address": "oci_load_balancer_load_balancer.public",
+      "mode": "managed",
+      "type": "oci_load_balancer_load_balancer",
+      "name": "public",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "shape": "flexible",
+          "shape_details": [
+            {
+              "minimum_bandwidth_in_mbps": 100,
+              "maximum_bandwidth_in_mbps": 400
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "oci_database_autonomous_database.orders",
+      "mode": "managed",
+      "type": "oci_database_autonomous_database",
+      "name": "orders",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "compute_model": "ECPU",
+          "compute_count": 4,
+          "data_storage_size_in_gb": 1024,
+          "db_workload": "OLTP",
+          "license_model": "LICENSE_INCLUDED"
+        }
+      }
+    },
+    {
+      "address": "oci_containerengine_cluster.main",
+      "mode": "managed",
+      "type": "oci_containerengine_cluster",
+      "name": "main",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "type": "ENHANCED_CLUSTER"
+        }
+      }
+    },
+    {
+      "address": "oci_containerengine_node_pool.workers",
+      "mode": "managed",
+      "type": "oci_containerengine_node_pool",
+      "name": "workers",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "node_shape": "VM.Standard.E5.Flex",
+          "node_shape_config": [
+            {
+              "ocpus": 2,
+              "memory_in_gbs": 16
+            }
+          ],
+          "node_config_details": [
+            {
+              "size": 3
+            }
+          ],
+          "node_source_details": [
+            {
+              "boot_volume_size_in_gbs": 50
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "oci_core_instance.legacy",
+      "mode": "managed",
+      "type": "oci_core_instance",
+      "name": "legacy",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "shape": "VM.Standard.E3.Flex",
+          "shape_config": [
+            {
+              "ocpus": 1,
+              "memory_in_gbs": 8
+            }
+          ],
+          "source_details": [
+            {}
+          ]
+        },
+        "after": null
+      }
+    },
+    {
+      "address": "oci_objectstorage_bucket.backups",
+      "mode": "managed",
+      "type": "oci_objectstorage_bucket",
+      "name": "backups",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "backups"
+        }
+      }
+    },
+    {
+      "address": "oci_core_vcn.main",
+      "mode": "managed",
+      "type": "oci_core_vcn",
+      "name": "main",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "cidr_block": "10.0.0.0/16"
+        }
+      }
+    },
+    {
+      "address": "oci_streaming_stream_pool.x",
+      "mode": "managed",
+      "type": "oci_streaming_stream_pool",
+      "name": "x",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "x"
+        }
+      }
+    }
+  ]
+}

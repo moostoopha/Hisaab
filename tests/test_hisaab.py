@@ -1,0 +1,192 @@
+import io
+import json
+import os
+import sys
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import hisaab  # noqa: E402
+
+SAMPLES = os.path.join(os.path.dirname(__file__), "..", "samples")
+P = hisaab.Prices(dict(hisaab.SNAPSHOT_USD), "test")
+H = hisaab.HOURS_PER_MONTH
+
+
+def rc(address, type_, actions, before=None, after=None, mode="managed"):
+    return {"address": address, "type": type_, "mode": mode,
+            "change": {"actions": actions, "before": before, "after": after}}
+
+
+def plan(*changes):
+    return {"format_version": "1.2", "resource_changes": list(changes)}
+
+
+def vm(shape, ocpus, mem=None, boot=None, vpus=None):
+    attrs = {"shape": shape, "shape_config": [{"ocpus": ocpus, "memory_in_gbs": mem}],
+             "source_details": [{"boot_volume_size_in_gbs": boot, "boot_volume_vpus_per_gb": vpus}]}
+    return attrs
+
+
+def delta(p):
+    rows, _ = hisaab.analyse(p, P)
+    return round(hisaab.totals(rows), 2)
+
+
+class ShapeTests(unittest.TestCase):
+    def test_shape_family(self):
+        self.assertEqual(hisaab.shape_family("VM.Standard.E4.Flex"), "E4")
+        self.assertEqual(hisaab.shape_family("VM.Standard.A1.Flex"), "A1")
+        self.assertEqual(hisaab.shape_family("VM.DenseIO.E5.Flex"), "DenseIO.E5")
+        self.assertEqual(hisaab.shape_family("BM.Standard.E4.128"), "E4")
+        self.assertIsNone(hisaab.shape_family("VM.GPU.A10.1"))
+        self.assertIsNone(hisaab.shape_family(None))
+
+    def test_e4_instance_math(self):
+        est = hisaab.estimate("oci_core_instance", vm("VM.Standard.E4.Flex", 2, 16), P)
+        compute = 2 * 0.025 * H + 16 * 0.0015 * H
+        boot = 50 * 0.0255 + 50 * 10 * 0.0017
+        self.assertAlmostEqual(est.monthly, compute + boot, places=6)
+
+    def test_default_memory_and_bare_metal(self):
+        flex = hisaab.estimate("oci_core_instance", vm("VM.Standard.E5.Flex", 1), P)
+        self.assertIn("16 GB RAM", " ".join(d for d, _ in flex.lines))
+        a1 = hisaab.estimate("oci_core_instance", vm("VM.Standard.A1.Flex", 2), P)
+        self.assertIn("12 GB RAM", " ".join(d for d, _ in a1.lines))
+        bm = hisaab.estimate("oci_core_instance", {"shape": "BM.Standard.E4.128"}, P)
+        self.assertTrue(bm.priced)
+        self.assertIn("128 OCPU", bm.lines[0][0])
+
+    def test_unknown_shape_not_priced(self):
+        est = hisaab.estimate("oci_core_instance", vm("VM.GPU.A10.1", 15), P)
+        self.assertFalse(est.priced)
+        self.assertIn("not in hisaab's price map", est.note)
+
+
+class ResourceTests(unittest.TestCase):
+    def test_volume_vpus(self):
+        est = hisaab.estimate("oci_core_volume", {"size_in_gbs": 100, "vpus_per_gb": 0}, P)
+        self.assertAlmostEqual(est.monthly, 100 * 0.0255)
+        est = hisaab.estimate("oci_core_volume", {"size_in_gbs": 100}, P)   # default 10 VPU
+        self.assertAlmostEqual(est.monthly, 100 * 0.0255 + 100 * 10 * 0.0017)
+
+    def test_load_balancer(self):
+        est = hisaab.estimate("oci_load_balancer_load_balancer",
+                              {"shape": "flexible", "shape_details": [{"minimum_bandwidth_in_mbps": 50}]}, P)
+        self.assertAlmostEqual(est.monthly, 0.0113 * H + 50 * 0.0001 * H)
+        legacy = hisaab.estimate("oci_load_balancer_load_balancer", {"shape": "100Mbps"}, P)
+        self.assertFalse(legacy.priced)
+
+    def test_autonomous_db(self):
+        base = {"compute_model": "ECPU", "compute_count": 2, "data_storage_size_in_gb": 0}
+        self.assertAlmostEqual(hisaab.estimate("oci_database_autonomous_database", base, P).monthly,
+                               2 * 0.336 * H)
+        byol = dict(base, license_model="BRING_YOUR_OWN_LICENSE")
+        self.assertAlmostEqual(hisaab.estimate("oci_database_autonomous_database", byol, P).monthly,
+                               2 * 0.0807 * H)
+        free = hisaab.estimate("oci_database_autonomous_database", {"is_free_tier": True}, P)
+        self.assertEqual((free.monthly, free.priced), (0, True))
+
+    def test_oke(self):
+        self.assertAlmostEqual(
+            hisaab.estimate("oci_containerengine_cluster", {"type": "ENHANCED_CLUSTER"}, P).monthly, 0.1 * H)
+        self.assertEqual(
+            hisaab.estimate("oci_containerengine_cluster", {"type": "BASIC_CLUSTER"}, P).monthly, 0)
+        pool = {"node_shape": "VM.Standard.E4.Flex", "node_shape_config": [{"ocpus": 1, "memory_in_gbs": 8}],
+                "node_config_details": [{"size": 3}]}
+        est = hisaab.estimate("oci_containerengine_node_pool", pool, P)
+        one_node = 0.025 * H + 8 * 0.0015 * H + 50 * 0.0255 + 50 * 10 * 0.0017
+        self.assertAlmostEqual(est.monthly, 3 * one_node)
+
+    def test_free_usage_and_unknown(self):
+        self.assertEqual(hisaab.estimate("oci_core_vcn", {"x": 1}, P).monthly, 0)
+        self.assertFalse(hisaab.estimate("oci_objectstorage_bucket", {"x": 1}, P).priced)
+        self.assertIsNone(hisaab.estimate("oci_something_new", {"x": 1}, P))
+
+
+class PlanTests(unittest.TestCase):
+    def test_create_update_delete_replace(self):
+        small, big = vm("VM.Standard.E4.Flex", 1, 8), vm("VM.Standard.E4.Flex", 4, 32)
+        s = hisaab.estimate("oci_core_instance", small, P).monthly
+        b = hisaab.estimate("oci_core_instance", big, P).monthly
+        self.assertEqual(delta(plan(rc("oci_core_instance.a", "oci_core_instance", ["create"], None, small))),
+                         round(s, 2))
+        self.assertEqual(delta(plan(rc("oci_core_instance.a", "oci_core_instance", ["update"], small, big))),
+                         round(b - s, 2))
+        self.assertEqual(delta(plan(rc("oci_core_instance.a", "oci_core_instance", ["delete"], small, None))),
+                         round(-s, 2))
+        self.assertEqual(delta(plan(rc("oci_core_instance.a", "oci_core_instance", ["delete", "create"],
+                                       small, small))), 0)
+
+    def test_skips_noop_data_and_non_oci(self):
+        p = plan(rc("oci_core_volume.v", "oci_core_volume", ["no-op"], {}, {}),
+                 rc("data.oci_core_images.i", "oci_core_images", ["read"], mode="data"),
+                 rc("aws_instance.x", "aws_instance", ["create"], None, {"instance_type": "t3.micro"}),
+                 rc("oci_new_thing.y", "oci_new_thing", ["create"], None, {"a": 1}))
+        rows, skipped = hisaab.analyse(p, P)
+        self.assertEqual(rows, [])
+        self.assertEqual(skipped, ["oci_new_thing.y"])
+
+    def test_unpriced_rows_excluded_from_total(self):
+        p = plan(rc("oci_objectstorage_bucket.b", "oci_objectstorage_bucket", ["create"], None, {"n": 1}))
+        rows, _ = hisaab.analyse(p, P)
+        self.assertFalse(rows[0].priced)
+        self.assertEqual(hisaab.totals(rows), 0)
+
+    def test_not_a_plan(self):
+        with self.assertRaises(ValueError):
+            hisaab.analyse({"foo": 1}, P)
+
+
+class PriceApiTests(unittest.TestCase):
+    def test_parse_price_api_takes_list_price_above_free_tier(self):
+        doc = {"items": [
+            {"partNumber": "B93297", "currencyCodeLocalizations": [
+                {"currencyCode": "USD", "prices": [
+                    {"model": "PAY_AS_YOU_GO", "value": 0, "rangeMin": 0, "rangeMax": 3000},
+                    {"model": "PAY_AS_YOU_GO", "value": 0.01, "rangeMin": 3000}]},
+                {"currencyCode": "EUR", "prices": [{"model": "PAY_AS_YOU_GO", "value": 0.0093}]}]},
+            {"partNumber": "B1", "currencyCodeLocalizations": [
+                {"currencyCode": "USD", "prices": [{"model": "MONTHLY_COMMIT", "value": 5}]}]}]}
+        self.assertEqual(hisaab.parse_price_api(doc), {"B93297": 0.01})
+        self.assertEqual(hisaab.parse_price_api(doc, "EUR"), {"B93297": 0.0093})
+
+    def test_every_mapped_part_has_a_snapshot_price(self):
+        parts = {p for pair in hisaab.SHAPE_PARTS.values() for p in pair}
+        parts |= set(hisaab.BASEDB_EDITION_PARTS.values())
+        self.assertFalse(parts - set(hisaab.SNAPSHOT_USD))
+
+
+class CliTests(unittest.TestCase):
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = hisaab.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_sample_text_markdown_json(self):
+        path = os.path.join(SAMPLES, "oci-plan.json")
+        code, out, _ = self.run_cli(path)
+        self.assertEqual(code, 0)
+        self.assertIn("monthly cost change +", out)
+        code, out, _ = self.run_cli(path, "--format", "markdown")
+        self.assertIn("| Change | Resource |", out)
+        code, out, _ = self.run_cli(path, "--format", "json")
+        data = json.loads(out)
+        self.assertGreater(data["monthly_delta"], 1000)
+        self.assertIn("oci_streaming_stream_pool.x", data["not_priced"])
+
+    def test_fail_over(self):
+        path = os.path.join(SAMPLES, "oci-plan.json")
+        self.assertEqual(self.run_cli(path, "--fail-over", "100")[0], 1)
+        self.assertEqual(self.run_cli(path, "--fail-over", "100000")[0], 0)
+        self.assertEqual(self.run_cli(os.path.join(SAMPLES, "free-only.json"), "--fail-over", "0")[0], 0)
+
+    def test_bad_input(self):
+        code, _, err = self.run_cli("/nonexistent/plan.json")
+        self.assertEqual(code, 2)
+        self.assertIn("ERROR", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

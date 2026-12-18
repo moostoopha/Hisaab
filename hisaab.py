@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""hisaab: know your cloud bill before you deploy.
+
+Reads a Terraform plan (`terraform show -json`) and estimates how much each
+change adds to or removes from your monthly bill. First provider: Oracle Cloud
+Infrastructure (OCI), the cloud the popular estimators don't cover yet.
+
+Nothing leaves your machine: hisaab only reads the plan file and a price list.
+The bundled price list is a snapshot of Oracle's public price API; refresh it
+with `hisaab --refresh-prices` (needs internet access to apexapps.oracle.com).
+
+Usage:
+    terraform show -json tfplan > plan.json
+    hisaab plan.json                          # table, exit 0
+    hisaab plan.json --format markdown        # for a PR comment
+    hisaab plan.json --fail-over 100          # exit 1 if the bill grows > 100/month
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.request
+
+__version__ = "0.1.0"
+
+HOURS_PER_MONTH = 744          # Oracle's own cost estimator uses 744 hours/month
+PRICE_API = "https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode={cc}"
+CACHE_PATH = os.path.join(os.path.expanduser("~"), ".cache", "hisaab", "oci-prices-{cc}.json")
+
+# Snapshot of Oracle's public price list (pay-as-you-go list price, USD, above
+# any free tier). Source: Oracle price API, retrieved 2026-12-18.
+# part number -> price per unit
+SNAPSHOT_DATE = "2026-12-18"
+SNAPSHOT_USD = {
+    # Compute (OCPU per hour / GB memory per hour)
+    "B92306": 0.025, "B92307": 0.0015,      # Standard E3
+    "B93113": 0.025, "B93114": 0.0015,      # Standard E4
+    "B97384": 0.03, "B97385": 0.002,        # Standard E5
+    "B111129": 0.03, "B111130": 0.002,      # Standard E6
+    "B93297": 0.01, "B93298": 0.0015,       # Standard A1 (Ampere)
+    "B109529": 0.014, "B109530": 0.002,     # Standard A2 (Ampere)
+    "B93121": 0.025, "B93122": 0.0015,      # Dense I/O E4
+    "B98202": 0.03, "B98203": 0.002,        # Dense I/O E5
+    # Block storage (per GB per month)
+    "B91961": 0.0255,                       # Block Volume storage
+    "B91962": 0.0017,                       # Block Volume performance unit (per VPU per GB)
+    "B89057": 0.3,                          # File Storage
+    # Load balancer
+    "B93030": 0.0113,                       # Flexible LB base, per hour
+    "B93031": 0.0001,                       # Flexible LB bandwidth, per Mbps per hour
+    # Kubernetes
+    "B96545": 0.1,                          # OKE enhanced cluster, per cluster per hour
+    "B96109": 0.015,                        # OKE virtual node, per node per hour
+    # Autonomous Database (ECPU per hour, storage per GB per month)
+    "B95702": 0.336, "B95704": 0.0807,      # Transaction Processing ECPU / BYOL
+    "B95701": 0.336, "B95703": 0.0807,      # Lakehouse (DW) ECPU / BYOL
+    "B95706": 0.1953,                       # Transaction Processing storage
+    # Base Database Service (ECPU per hour, storage per GB per month)
+    "B112724": 0.0251,                      # compute infrastructure
+    "B112725": 0.0538, "B112726": 0.1075, "B112727": 0.2218, "B112728": 0.0484,
+    "B111584": 0.12,                        # database storage
+    # Network
+    "B95403": 2.75,                         # Network Firewall instance, per hour
+}
+
+# shape family -> (OCPU part, memory part)
+SHAPE_PARTS = {
+    "E3": ("B92306", "B92307"),
+    "E4": ("B93113", "B93114"),
+    "E5": ("B97384", "B97385"),
+    "E6": ("B111129", "B111130"),
+    "A1": ("B93297", "B93298"),
+    "A2": ("B109529", "B109530"),
+    "DenseIO.E4": ("B93121", "B93122"),
+    "DenseIO.E5": ("B98202", "B98203"),
+}
+
+BASEDB_EDITION_PARTS = {
+    "STANDARD_EDITION": "B112725",
+    "ENTERPRISE_EDITION": "B112726",
+    "ENTERPRISE_EDITION_HIGH_PERFORMANCE": "B112727",
+    "ENTERPRISE_EDITION_EXTREME_PERFORMANCE": "B112727",
+}
+
+FREE_TYPES = {
+    "oci_core_vcn", "oci_core_subnet", "oci_core_internet_gateway", "oci_core_nat_gateway",
+    "oci_core_service_gateway", "oci_core_route_table", "oci_core_security_list",
+    "oci_core_network_security_group", "oci_core_network_security_group_security_rule",
+    "oci_core_drg", "oci_core_drg_attachment", "oci_core_volume_attachment",
+    "oci_identity_compartment", "oci_identity_policy", "oci_identity_group",
+    "oci_identity_dynamic_group", "oci_network_load_balancer_network_load_balancer",
+    "oci_network_load_balancer_backend_set", "oci_network_load_balancer_listener",
+    "oci_network_load_balancer_backend", "oci_load_balancer_backend_set",
+    "oci_load_balancer_listener", "oci_load_balancer_backend", "oci_load_balancer_certificate",
+    "oci_core_public_ip", "oci_kms_vault", "oci_kms_key", "oci_dns_record", "oci_dns_rrset",
+    "oci_objectstorage_namespace_metadata", "oci_core_volume_backup_policy_assignment",
+}
+
+USAGE_BASED_TYPES = {
+    "oci_objectstorage_bucket": "storage is charged per GB stored and per request",
+    "oci_functions_function": "charged per invocation and GB-second",
+    "oci_apigateway_gateway": "charged per million API calls",
+    "oci_streaming_stream": "charged per GB put/get and storage",
+    "oci_logging_log": "charged per GB ingested above the free tier",
+}
+
+
+class Prices:
+    def __init__(self, table, source):
+        self.table = table
+        self.source = source
+
+    def get(self, part):
+        if part not in self.table:
+            raise KeyError(f"no price for part {part} in {self.source}")
+        return self.table[part]
+
+
+def load_prices(currency="USD"):
+    cache = CACHE_PATH.format(cc=currency)
+    if os.path.exists(cache):
+        with open(cache, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return Prices(data["prices"], f"Oracle price API ({currency}), fetched {data['fetched']}")
+    if currency != "USD":
+        raise ValueError(f"no {currency} prices cached; run `hisaab --refresh-prices --currency {currency}`")
+    return Prices(dict(SNAPSHOT_USD), f"bundled snapshot of Oracle's price list (USD, {SNAPSHOT_DATE})")
+
+
+def parse_price_api(doc, currency="USD"):
+    """Oracle price API JSON -> {part: list price above any free tier}."""
+    out = {}
+    for item in doc.get("items") or []:
+        for loc in item.get("currencyCodeLocalizations") or []:
+            if loc.get("currencyCode") != currency:
+                continue
+            values = [p.get("value") for p in loc.get("prices") or []
+                      if p.get("model") == "PAY_AS_YOU_GO" and isinstance(p.get("value"), (int, float))]
+            if values:
+                out[item["partNumber"]] = max(values)
+    return out
+
+
+def refresh_prices(currency="USD"):
+    import datetime
+    with urllib.request.urlopen(PRICE_API.format(cc=currency), timeout=60) as resp:
+        doc = json.load(resp)
+    prices = parse_price_api(doc, currency)
+    cache = CACHE_PATH.format(cc=currency)
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    with open(cache, "w", encoding="utf-8") as fh:
+        json.dump({"fetched": datetime.date.today().isoformat(), "currency": currency,
+                   "prices": prices}, fh)
+    return cache, len(prices)
+
+
+# --- per-resource pricing ----------------------------------------------------
+
+class Estimate:
+    """Monthly cost of one resource state, with the lines that make it up."""
+
+    def __init__(self, monthly=0.0, lines=None, note=None, priced=True):
+        self.monthly = monthly
+        self.lines = lines or []      # (description, monthly)
+        self.note = note
+        self.priced = priced          # False = usage-based or unsupported
+
+    def add(self, desc, monthly):
+        self.lines.append((desc, monthly))
+        self.monthly += monthly
+
+
+def _first(block):
+    """Terraform JSON renders nested blocks as lists of one dict."""
+    if isinstance(block, list):
+        return block[0] if block and isinstance(block[0], dict) else {}
+    return block if isinstance(block, dict) else {}
+
+
+def shape_family(shape):
+    """`VM.Standard.E4.Flex` -> `E4`; `VM.DenseIO.E5.Flex` -> `DenseIO.E5`."""
+    if not isinstance(shape, str):
+        return None
+    m = re.match(r"^(?:VM|BM)\.(Standard|DenseIO|Optimized)\d*\.([A-Z]\d+)", shape)
+    if not m:
+        return None
+    family = m.group(2)
+    return f"DenseIO.{family}" if m.group(1) == "DenseIO" else family
+
+
+def _bm_fixed_size(shape):
+    """`BM.Standard.E4.128` -> 128 OCPUs (bare metal has fixed size)."""
+    m = re.match(r"^BM\.\w+\.[A-Z]\d+\.(\d+)$", shape or "")
+    return int(m.group(1)) if m else None
+
+
+def price_shape(est, prices, shape, ocpus, memory, label, count=1):
+    fam = shape_family(shape)
+    if fam not in SHAPE_PARTS:
+        est.priced = False
+        est.note = f"shape {shape!r} is not in hisaab's price map yet"
+        return
+    if ocpus is None:
+        ocpus = _bm_fixed_size(shape)
+    if ocpus is None:
+        est.priced = False
+        est.note = f"{shape}: set shape_config.ocpus so hisaab can price it"
+        return
+    if memory is None:
+        # OCI default for flex shapes is 16 GB per OCPU (A1: 6 GB per OCPU)
+        memory = ocpus * (6 if fam == "A1" else 16)
+    cpu_part, mem_part = SHAPE_PARTS[fam]
+    n = f"{count} x " if count != 1 else ""
+    est.add(f"{label}{n}{shape} {ocpus:g} OCPU",
+            count * ocpus * prices.get(cpu_part) * HOURS_PER_MONTH)
+    est.add(f"{label}{n}{shape} {memory:g} GB RAM",
+            count * memory * prices.get(mem_part) * HOURS_PER_MONTH)
+
+
+def price_block_volume(est, prices, size_gb, vpus, label):
+    vpus = 10 if vpus is None else vpus
+    est.add(f"{label}{size_gb:g} GB block storage", size_gb * prices.get("B91961"))
+    if vpus:
+        est.add(f"{label}{size_gb:g} GB x {vpus:g} VPU performance",
+                size_gb * vpus * prices.get("B91962"))
+
+
+def estimate_instance(attrs, prices):
+    est = Estimate()
+    cfg = _first(attrs.get("shape_config"))
+    price_shape(est, prices, attrs.get("shape"), cfg.get("ocpus"), cfg.get("memory_in_gbs"), "")
+    src = _first(attrs.get("source_details"))
+    if est.priced:
+        size = src.get("boot_volume_size_in_gbs") or 50   # OCI default boot volume
+        price_block_volume(est, prices, float(size), src.get("boot_volume_vpus_per_gb"), "boot: ")
+    return est
+
+
+def estimate_volume(attrs, prices):
+    est = Estimate()
+    size = attrs.get("size_in_gbs")
+    if size is None:
+        return Estimate(note="size_in_gbs unknown until apply", priced=False)
+    price_block_volume(est, prices, float(size), attrs.get("vpus_per_gb"), "")
+    return est
+
+
+def estimate_boot_volume(attrs, prices):
+    return estimate_volume(attrs, prices)
+
+
+def estimate_load_balancer(attrs, prices):
+    est = Estimate()
+    shape = attrs.get("shape")
+    if shape != "flexible":
+        return Estimate(note=f"legacy fixed LB shape {shape!r}: switch to 'flexible'", priced=False)
+    details = _first(attrs.get("shape_details"))
+    mbps = details.get("minimum_bandwidth_in_mbps") or 10
+    est.add("flexible load balancer (base)", prices.get("B93030") * HOURS_PER_MONTH)
+    est.add(f"{mbps:g} Mbps minimum bandwidth", mbps * prices.get("B93031") * HOURS_PER_MONTH)
+    return est
+
+
+def estimate_autonomous_db(attrs, prices):
+    if attrs.get("is_free_tier"):
+        return Estimate(note="Always Free autonomous database")
+    if attrs.get("compute_model") not in (None, "ECPU"):
+        return Estimate(note=f"compute_model {attrs.get('compute_model')} not priced yet", priced=False)
+    count = attrs.get("compute_count")
+    if count is None:
+        return Estimate(note="set compute_count so hisaab can price it", priced=False)
+    byol = attrs.get("license_model") == "BRING_YOUR_OWN_LICENSE"
+    dw = attrs.get("db_workload") in ("DW", "LH")
+    part = {(False, False): "B95702", (False, True): "B95704",
+            (True, False): "B95701", (True, True): "B95703"}[(dw, byol)]
+    est = Estimate()
+    est.add(f"{count:g} ECPU{' (BYOL)' if byol else ''}", count * prices.get(part) * HOURS_PER_MONTH)
+    gb = attrs.get("data_storage_size_in_gb")
+    if gb is None and attrs.get("data_storage_size_in_tbs") is not None:
+        gb = attrs["data_storage_size_in_tbs"] * 1024
+    if gb:
+        est.add(f"{gb:g} GB database storage", gb * prices.get("B95706"))
+    return est
+
+
+def estimate_db_system(attrs, prices):
+    """Base Database Service VM DB system (ECPU-based flex shapes)."""
+    est = Estimate()
+    ecpus = attrs.get("compute_count") or attrs.get("cpu_core_count")
+    if not ecpus:
+        return Estimate(note="set compute_count so hisaab can price it", priced=False)
+    edition = attrs.get("database_edition")
+    part = ("B112728" if attrs.get("license_model") == "BRING_YOUR_OWN_LICENSE"
+            else BASEDB_EDITION_PARTS.get(edition))
+    if not part:
+        return Estimate(note=f"database_edition {edition!r} not priced yet", priced=False)
+    est.add(f"{ecpus:g} ECPU compute infrastructure", ecpus * prices.get("B112724") * HOURS_PER_MONTH)
+    est.add(f"{ecpus:g} ECPU {edition or 'BYOL'}", ecpus * prices.get(part) * HOURS_PER_MONTH)
+    gb = attrs.get("data_storage_size_in_gb")
+    if gb:
+        est.add(f"{gb:g} GB database storage", gb * prices.get("B111584"))
+    return est
+
+
+def estimate_oke_cluster(attrs, prices):
+    if attrs.get("type") == "ENHANCED_CLUSTER":
+        est = Estimate()
+        est.add("OKE enhanced cluster", prices.get("B96545") * HOURS_PER_MONTH)
+        return est
+    return Estimate(note="basic OKE cluster: control plane is free")
+
+
+def estimate_node_pool(attrs, prices):
+    est = Estimate()
+    details = _first(attrs.get("node_config_details"))
+    size = details.get("size")
+    if size is None:
+        return Estimate(note="node_config_details.size unknown (autoscaled?)", priced=False)
+    cfg = _first(attrs.get("node_shape_config"))
+    price_shape(est, prices, attrs.get("node_shape"), cfg.get("ocpus"),
+                cfg.get("memory_in_gbs"), "nodes: ", count=size)
+    if est.priced:
+        src = _first(attrs.get("node_source_details"))
+        boot = src.get("boot_volume_size_in_gbs") or 50
+        price_block_volume(est, prices, float(boot) * size, None, f"{size} boot volumes: ")
+    return est
+
+
+def estimate_network_firewall(attrs, prices):
+    est = Estimate()
+    est.add("network firewall instance", prices.get("B95403") * HOURS_PER_MONTH)
+    return est
+
+
+def estimate_file_system(attrs, prices):
+    return Estimate(note="File Storage is charged per GB stored (0.30/GB-month list)", priced=False)
+
+
+ESTIMATORS = {
+    "oci_core_instance": estimate_instance,
+    "oci_core_volume": estimate_volume,
+    "oci_core_boot_volume": estimate_boot_volume,
+    "oci_load_balancer_load_balancer": estimate_load_balancer,
+    "oci_load_balancer": estimate_load_balancer,
+    "oci_database_autonomous_database": estimate_autonomous_db,
+    "oci_database_db_system": estimate_db_system,
+    "oci_containerengine_cluster": estimate_oke_cluster,
+    "oci_containerengine_node_pool": estimate_node_pool,
+    "oci_network_firewall_network_firewall": estimate_network_firewall,
+    "oci_file_storage_file_system": estimate_file_system,
+}
+
+
+def estimate(rtype, attrs, prices):
+    if not attrs:
+        return Estimate()
+    if rtype in ESTIMATORS:
+        try:
+            return ESTIMATORS[rtype](attrs, prices)
+        except KeyError as exc:
+            return Estimate(note=str(exc), priced=False)
+    if rtype in FREE_TYPES:
+        return Estimate(note="no charge")
+    if rtype in USAGE_BASED_TYPES:
+        return Estimate(note=f"usage-based: {USAGE_BASED_TYPES[rtype]}", priced=False)
+    return None   # not an OCI resource hisaab knows about
+
+
+# --- plan driver -------------------------------------------------------------
+
+class Row:
+    def __init__(self, address, rtype, action, before, after):
+        self.address = address
+        self.type = rtype
+        self.action = action
+        self.before = before
+        self.after = after
+
+    @property
+    def delta(self):
+        b = self.before.monthly if self.before else 0.0
+        a = self.after.monthly if self.after else 0.0
+        return a - b
+
+    @property
+    def priced(self):
+        return all(e.priced for e in (self.before, self.after) if e is not None)
+
+    @property
+    def note(self):
+        for e in (self.after, self.before):
+            if e is not None and e.note:
+                return e.note
+        return ""
+
+
+def _action(actions):
+    if "delete" in actions and "create" in actions:
+        return "replace"
+    for a in ("create", "delete", "update"):
+        if a in actions:
+            return a
+    return None
+
+
+def analyse(plan, prices):
+    if not isinstance(plan, dict) or ("resource_changes" not in plan and "format_version" not in plan):
+        raise ValueError("not a Terraform plan JSON (use `terraform show -json <planfile>`)")
+    rows, skipped = [], []
+    for rc in plan.get("resource_changes") or []:
+        if rc.get("mode") == "data":
+            continue
+        change = rc.get("change") or {}
+        action = _action(change.get("actions") or [])
+        if not action:
+            continue
+        rtype = rc.get("type", "")
+        before = estimate(rtype, change.get("before"), prices) if action != "create" else None
+        after = estimate(rtype, change.get("after"), prices) if action != "delete" else None
+        if (before is None and action != "create") or (after is None and action != "delete"):
+            if rtype.startswith("oci_"):
+                skipped.append(rc["address"])
+            continue
+        rows.append(Row(rc["address"], rtype, action, before, after))
+    return rows, skipped
+
+
+def money(x, cc="USD"):
+    sign = "+" if x > 0.005 else ("-" if x < -0.005 else "")
+    return f"{sign}{abs(x):,.2f} {cc}"
+
+
+def totals(rows):
+    return sum(r.delta for r in rows)
+
+
+def render_text(rows, skipped, prices, cc="USD"):
+    lines = [f"hisaab: monthly cost change {money(totals(rows), cc)} "
+             f"({len(rows)} resource(s) analysed)", ""]
+    if rows:
+        w = max(len(r.address) for r in rows)
+        for r in sorted(rows, key=lambda r: -abs(r.delta)):
+            tag = r.action.upper().ljust(7)
+            amount = money(r.delta, cc) if r.priced else "?"
+            lines.append(f"  {tag} {r.address.ljust(w)}  {amount:>16}")
+            for est in (r.after or r.before,):
+                for desc, value in est.lines:
+                    lines.append(f"  {' ' * 8}{'':{w}}    {desc}: {value:,.2f}")
+            if r.note:
+                lines.append(f"  {' ' * 8}{'':{w}}    note: {r.note}")
+    if skipped:
+        lines += ["", "Not priced yet (no estimator): " + ", ".join(skipped)]
+    lines += ["", f"Prices: {prices.source}. List prices, {HOURS_PER_MONTH} h/month, "
+              "before discounts and free tier."]
+    return "\n".join(lines)
+
+
+def render_markdown(rows, skipped, prices, cc="USD"):
+    total = totals(rows)
+    icon = "📈" if total > 0.005 else ("📉" if total < -0.005 else "➖")
+    lines = [f"### {icon} hisaab: {money(total, cc)} per month", "",
+             "| Change | Resource | Monthly before | Monthly after | Difference |",
+             "|---|---|---:|---:|---:|"]
+    for r in sorted(rows, key=lambda r: -abs(r.delta)):
+        b = f"{r.before.monthly:,.2f}" if r.before else "-"
+        a = f"{r.after.monthly:,.2f}" if r.after else "-"
+        d = money(r.delta, cc) if r.priced else "? " + r.note
+        lines.append(f"| {r.action} | `{r.address}` | {b} | {a} | {d} |")
+    if skipped:
+        lines += ["", "Not priced yet: " + ", ".join(f"`{s}`" for s in skipped)]
+    lines += ["", f"<sub>Prices: {prices.source}. List prices, {HOURS_PER_MONTH} h/month, "
+              "before discounts and free tier. Generated by "
+              "[hisaab](https://github.com/moostoopha/hisaab).</sub>"]
+    return "\n".join(lines)
+
+
+def render_json(rows, skipped, prices, cc="USD"):
+    return json.dumps({
+        "tool": "hisaab", "version": __version__, "currency": cc,
+        "monthly_delta": round(totals(rows), 2), "price_source": prices.source,
+        "resources": [{
+            "address": r.address, "type": r.type, "action": r.action,
+            "monthly_before": round(r.before.monthly, 2) if r.before else None,
+            "monthly_after": round(r.after.monthly, 2) if r.after else None,
+            "monthly_delta": round(r.delta, 2), "priced": r.priced, "note": r.note,
+            "lines": [{"item": d, "monthly": round(v, 2)} for d, v in (r.after or r.before).lines],
+        } for r in rows],
+        "not_priced": skipped}, indent=2)
+
+
+RENDERERS = {"text": render_text, "markdown": render_markdown, "json": render_json}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="hisaab", description="Know your cloud bill before you deploy: monthly cost "
+        "impact of a Terraform plan (terraform show -json). Starts with Oracle Cloud (OCI).")
+    parser.add_argument("plan", nargs="?", help="path to plan JSON, or - for stdin")
+    parser.add_argument("--format", choices=sorted(RENDERERS), default="text")
+    parser.add_argument("--currency", default="USD",
+                        help="price currency (non-USD needs --refresh-prices first)")
+    parser.add_argument("--fail-over", type=float, metavar="AMOUNT",
+                        help="exit 1 if the monthly bill grows by more than AMOUNT")
+    parser.add_argument("--refresh-prices", action="store_true",
+                        help="download Oracle's current public price list into the local cache")
+    parser.add_argument("--version", action="version", version=f"hisaab {__version__}")
+    args = parser.parse_args(argv)
+
+    if args.refresh_prices:
+        try:
+            path, n = refresh_prices(args.currency)
+        except OSError as exc:
+            print(f"hisaab: ERROR - could not download prices: {exc}", file=sys.stderr)
+            return 2
+        print(f"hisaab: cached {n} {args.currency} prices in {path}")
+        if not args.plan:
+            return 0
+    if not args.plan:
+        parser.error("the plan argument is required")
+
+    try:
+        prices = load_prices(args.currency)
+        if args.plan == "-":
+            plan = json.load(sys.stdin)
+        else:
+            with open(args.plan, encoding="utf-8") as fh:
+                plan = json.load(fh)
+        rows, skipped = analyse(plan, prices)
+    except (OSError, ValueError) as exc:
+        print(f"hisaab: ERROR - {exc}", file=sys.stderr)
+        return 2
+
+    print(RENDERERS[args.format](rows, skipped, prices, args.currency))
+    if args.fail_over is not None and totals(rows) > args.fail_over:
+        print(f"hisaab: monthly increase is over the limit of {args.fail_over:g} {args.currency}",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

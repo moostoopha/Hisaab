@@ -1,1 +1,116 @@
-# Hisaab
+# hisaab
+
+**Know your cloud bill before you deploy.**
+Terraform cost estimates for pull requests, starting with **Oracle Cloud (OCI)**.
+
+> *hisaab* (حساب): the account, the reckoning, from the Arabic root that also
+> gives *muhasib* (accountant) and *muhasaba* (accountability).
+
+Popular Terraform cost tools cover AWS, Azure and Google Cloud, but not OCI.
+OCI teams find out what a change costs when the invoice arrives. `hisaab`
+reads your Terraform plan and tells you, before you merge, how much each change
+adds to or removes from the monthly bill.
+
+```
+hisaab: monthly cost change +1,677.50 USD (10 resource(s) analysed)
+
+  CREATE  oci_database_autonomous_database.orders     +1,199.92 USD
+                                                     4 ECPU: 999.94
+                                                     1024 GB database storage: 199.99
+  CREATE  oci_containerengine_node_pool.workers         +211.72 USD
+                                                     nodes: 3 x VM.Standard.E5.Flex 2 OCPU: 133.92
+                                                     nodes: 3 x VM.Standard.E5.Flex 16 GB RAM: 71.42
+  UPDATE  oci_core_instance.app                          +81.84 USD
+                                                     VM.Standard.E5.Flex 4 OCPU: 89.28
+                                                     VM.Standard.E5.Flex 32 GB RAM: 47.62
+  DELETE  oci_core_instance.legacy                       -29.65 USD
+  ...
+```
+
+## Why hisaab
+
+- **Private by design.** It runs in your own CI and reads only the plan file.
+  No cloud credentials, no API key, no data sent anywhere. Prices come from
+  Oracle's own public price list.
+- **Zero dependencies.** One Python file, Python 3.8+.
+- **Made for pull requests.** Markdown output for a PR comment, JSON for bots
+  and AI agents, and `--fail-over` to block changes above a budget.
+
+## Quick start
+
+```bash
+pip install "git+https://github.com/moostoopha/hisaab.git"
+
+terraform plan -out=tfplan
+terraform show -json tfplan > plan.json
+
+hisaab plan.json                         # readable table
+hisaab plan.json --format markdown       # PR comment
+hisaab plan.json --format json           # machines
+hisaab plan.json --fail-over 500         # exit 1 if the bill grows by > 500/month
+```
+
+### Prices
+
+`hisaab` ships with a dated snapshot of Oracle's public price list (USD). To use
+today's prices, or another currency, refresh the local cache (needs access to
+`apexapps.oracle.com`):
+
+```bash
+hisaab --refresh-prices                 # USD
+hisaab --refresh-prices --currency EUR  # then: hisaab plan.json --currency EUR
+```
+
+Estimates use list (pay-as-you-go) prices for 744 hours a month, like Oracle's
+cost estimator. Discounts, Universal Credits, Support Rewards and the Always
+Free tier are not applied, so treat the number as the upper bound.
+
+## What it prices (v0.1)
+
+| Resource | Priced on |
+|---|---|
+| `oci_core_instance` | flex shape OCPUs + memory (E3, E4, E5, E6, A1, A2, Dense I/O E4/E5, bare metal), boot volume size + VPUs |
+| `oci_core_volume`, `oci_core_boot_volume` | GB + performance units (VPUs per GB) |
+| `oci_load_balancer_load_balancer` | flexible shape base hours + minimum bandwidth |
+| `oci_database_autonomous_database` | ECPU count (OLTP / Lakehouse, license included / BYOL) + storage; Always Free = 0 |
+| `oci_database_db_system` | Base Database Service ECPUs by edition + storage |
+| `oci_containerengine_cluster` | enhanced cluster fee (basic is free) |
+| `oci_containerengine_node_pool` | node count x shape + boot volumes |
+| `oci_network_firewall_network_firewall` | instance hours |
+| VCN, subnets, gateways, NSGs, IAM, network load balancers, … | no charge |
+| Object Storage, Functions, API Gateway, Streaming, Logging, File Storage | flagged as usage-based |
+
+Any other `oci_*` resource is listed under "Not priced yet", so nothing is
+silently ignored.
+
+## CI
+
+[`.github/workflows/hisaab-pr-comment.yml`](.github/workflows/hisaab-pr-comment.yml)
+runs `terraform plan`, posts the cost change as a sticky PR comment and job
+summary, and blocks the PR if the monthly increase is above a limit.
+
+## Roadmap
+
+- More OCI services (GPU and HPC shapes, Exadata, MySQL HeatWave, OpenSearch, data transfer)
+- Usage file for usage-based services (Object Storage GB, egress TB)
+- Always Free and Universal Credits discount options
+- More clouds, with the same private, plan-only approach
+
+Issues and pull requests are welcome, especially from teams running OCI in production.
+
+## Development
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 hisaab.py samples/oci-plan.json
+```
+
+## Disclaimer
+
+Estimates are approximate. Always confirm with Oracle's official cost estimator
+and your contract. The Autonomous Database storage price uses Oracle part
+B95706; refresh prices before relying on it for budgeting.
+Oracle and OCI are trademarks of Oracle Corporation; hisaab is an independent
+project, not affiliated with Oracle.
+
+MIT licensed.
