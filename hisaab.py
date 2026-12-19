@@ -22,7 +22,7 @@ import re
 import sys
 import urllib.request
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 HOURS_PER_MONTH = 744          # Oracle's own cost estimator uses 744 hours/month
 PRICE_API = "https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode={cc}"
@@ -69,6 +69,18 @@ SNAPSHOT_USD = {
     "B91627": 0.0034,                       # Requests, per 10,000 requests
 }
 FREE_EGRESS_GB = 10240                      # first 10 TB/month outbound is free (NA/EU/UK)
+
+# OCI Always Free allowances per tenancy per month, by part number.
+# (Always Free Autonomous Databases are handled through is_free_tier.)
+ALWAYS_FREE = {
+    "B93297": (3000, "Ampere A1 OCPU-hours"),          # = 4 OCPUs all month
+    "B93298": (18000, "Ampere A1 memory GB-hours"),    # = 24 GB all month
+    "B91961": (200, "GB of block + boot volume storage"),
+    "B91962": (2000, "VPU-GB (200 GB at balanced 10 VPU)"),
+    "B93030": (744, "flexible load balancer hours (1 LB)"),
+    "B93031": (7440, "load balancer Mbps-hours (10 Mbps)"),
+    "B91628": (10, "GB of Object Storage"),
+}
 
 # shape family -> (OCPU part, memory part)
 SHAPE_PARTS = {
@@ -170,10 +182,13 @@ class Estimate:
         self.lines = lines or []      # (description, monthly)
         self.note = note
         self.priced = priced          # False = usage-based or unsupported
+        self.meters = {}              # part number -> monthly quantity (for free tier)
 
-    def add(self, desc, monthly):
+    def add(self, desc, monthly, part=None, qty=None):
         self.lines.append((desc, monthly))
         self.monthly += monthly
+        if part and qty:
+            self.meters[part] = self.meters.get(part, 0.0) + qty
 
 
 def num(value):
@@ -232,17 +247,20 @@ def price_shape(est, prices, shape, ocpus, memory, label, count=1):
     cpu_part, mem_part = SHAPE_PARTS[fam]
     n = f"{count:g} x " if count != 1 else ""
     est.add(f"{label}{n}{shape} {ocpus:g} OCPU",
-            count * ocpus * prices.get(cpu_part) * HOURS_PER_MONTH)
+            count * ocpus * prices.get(cpu_part) * HOURS_PER_MONTH,
+            cpu_part, count * ocpus * HOURS_PER_MONTH)
     est.add(f"{label}{n}{shape} {memory:g} GB RAM",
-            count * memory * prices.get(mem_part) * HOURS_PER_MONTH)
+            count * memory * prices.get(mem_part) * HOURS_PER_MONTH,
+            mem_part, count * memory * HOURS_PER_MONTH)
 
 
 def price_block_volume(est, prices, size_gb, vpus, label):
     vpus = 10 if vpus is None else vpus
-    est.add(f"{label}{size_gb:g} GB block storage", size_gb * prices.get("B91961"))
+    est.add(f"{label}{size_gb:g} GB block storage", size_gb * prices.get("B91961"),
+            "B91961", size_gb)
     if vpus:
         est.add(f"{label}{size_gb:g} GB x {vpus:g} VPU performance",
-                size_gb * vpus * prices.get("B91962"))
+                size_gb * vpus * prices.get("B91962"), "B91962", size_gb * vpus)
 
 
 def estimate_instance(attrs, prices):
@@ -276,8 +294,10 @@ def estimate_load_balancer(attrs, prices):
         return Estimate(note=f"legacy fixed LB shape {shape!r}: switch to 'flexible'", priced=False)
     details = _first(attrs.get("shape_details"))
     mbps = num(details.get("minimum_bandwidth_in_mbps")) or 10
-    est.add("flexible load balancer (base)", prices.get("B93030") * HOURS_PER_MONTH)
-    est.add(f"{mbps:g} Mbps minimum bandwidth", mbps * prices.get("B93031") * HOURS_PER_MONTH)
+    est.add("flexible load balancer (base)", prices.get("B93030") * HOURS_PER_MONTH,
+            "B93030", HOURS_PER_MONTH)
+    est.add(f"{mbps:g} Mbps minimum bandwidth", mbps * prices.get("B93031") * HOURS_PER_MONTH,
+            "B93031", mbps * HOURS_PER_MONTH)
     return est
 
 
@@ -373,7 +393,8 @@ def estimate_bucket(attrs, prices, usage=None):
                         priced=False)
     est = Estimate()
     if gb:
-        est.add(f"{gb:g} GB standard storage (from usage file)", gb * prices.get("B91628"))
+        est.add(f"{gb:g} GB standard storage (from usage file)", gb * prices.get("B91628"),
+                "B91628", gb)
     if req:
         est.add(f"{req:g} x 10k requests (from usage file)", req * prices.get("B91627"))
     return est
@@ -473,16 +494,66 @@ def egress_row(usage, prices):
     return Row("outbound data transfer", "usage", "usage", None, est)
 
 
-def analyse(plan, prices, usage=None):
+class FreeTier:
+    """What the Always Free allowance covers before and after the plan."""
+
+    def __init__(self, before_meters, after_meters, prices):
+        self.before = before_meters
+        self.after = after_meters
+        self.prices = prices
+
+    def covered(self, meters):
+        total = 0.0
+        for part, (allowance, _) in ALWAYS_FREE.items():
+            total += min(meters.get(part, 0.0), allowance) * self.prices.get(part)
+        return total
+
+    def row(self):
+        b, a = self.covered(self.before), self.covered(self.after)
+        if not b and not a:
+            return None
+        before = Estimate(-b, [("covered by Always Free", -b)])
+        after = Estimate(-a, [("covered by Always Free", -a)])
+        return Row("Always Free allowance", "free-tier", "free", before, after)
+
+    def warnings(self):
+        out = []
+        for part, (allowance, label) in ALWAYS_FREE.items():
+            b, a = self.before.get(part, 0.0), self.after.get(part, 0.0)
+            if b <= allowance < a:
+                out.append(f"this change goes over the Always Free {label}: "
+                           f"{a:,.0f} needed, {allowance:,.0f} free")
+            elif a > allowance and a > b:
+                out.append(f"already over the Always Free {label}; this adds {a - b:,.0f} more")
+        return out
+
+
+def _add_meters(total, est):
+    if est is not None:
+        for part, qty in est.meters.items():
+            total[part] = total.get(part, 0.0) + qty
+
+
+def analyse(plan, prices, usage=None, free_tier=False):
+    """Return (rows, skipped) and, with free_tier, also a FreeTier summary."""
     if not isinstance(plan, dict) or ("resource_changes" not in plan and "format_version" not in plan):
         raise ValueError("not a Terraform plan JSON (use `terraform show -json <planfile>`)")
     per_resource = (usage or {}).get("resources") or {}
     rows, skipped = [], []
+    world_before, world_after = {}, {}
     for rc in plan.get("resource_changes") or []:
         if rc.get("mode") == "data":
             continue
         change = rc.get("change") or {}
-        action = _action(change.get("actions") or [])
+        actions = change.get("actions") or []
+        action = _action(actions)
+        if free_tier and actions == ["no-op"]:
+            # unchanged resources still use up the Always Free allowance
+            est = estimate(rc.get("type", ""), change.get("after") or change.get("before"),
+                           prices, per_resource.get(rc["address"]))
+            _add_meters(world_before, est)
+            _add_meters(world_after, est)
+            continue
         if not action:
             continue
         rtype = rc.get("type", "")
@@ -494,10 +565,18 @@ def analyse(plan, prices, usage=None):
                 skipped.append(rc["address"])
             continue
         rows.append(Row(rc["address"], rtype, action, before, after))
+        _add_meters(world_before, before)
+        _add_meters(world_after, after)
     egress = egress_row(usage, prices)
     if egress:
         rows.append(egress)
-    return rows, skipped
+    if not free_tier:
+        return rows, skipped
+    free = FreeTier(world_before, world_after, prices)
+    free_row = free.row()
+    if free_row:
+        rows.append(free_row)
+    return rows, skipped, free
 
 
 def money(x, cc="USD"):
@@ -509,7 +588,15 @@ def totals(rows):
     return sum(r.delta for r in rows)
 
 
-def render_text(rows, skipped, prices, cc="USD"):
+FREE_NOTE = ("Always Free applied, assuming this plan is the only user of your tenancy's "
+             "free allowance.")
+
+
+def _price_note(free):
+    return "after Always Free" if free is not None else "before discounts and free tier"
+
+
+def render_text(rows, skipped, prices, cc="USD", free=None):
     lines = [f"hisaab: monthly cost change {money(totals(rows), cc)} "
              f"({len(rows)} resource(s) analysed)", ""]
     if rows:
@@ -525,12 +612,14 @@ def render_text(rows, skipped, prices, cc="USD"):
                 lines.append(f"  {' ' * 8}{'':{w}}    note: {r.note}")
     if skipped:
         lines += ["", "Not priced yet (no estimator): " + ", ".join(skipped)]
+    if free is not None:
+        lines += [""] + [f"WARNING: {w}" for w in free.warnings()] + [FREE_NOTE]
     lines += ["", f"Prices: {prices.source}. List prices, {HOURS_PER_MONTH} h/month, "
-              "before discounts and free tier."]
+              f"{_price_note(free)}."]
     return "\n".join(lines)
 
 
-def render_markdown(rows, skipped, prices, cc="USD"):
+def render_markdown(rows, skipped, prices, cc="USD", free=None):
     total = totals(rows)
     icon = "📈" if total > 0.005 else ("📉" if total < -0.005 else "➖")
     lines = [f"### {icon} hisaab: {money(total, cc)} per month", "",
@@ -543,13 +632,15 @@ def render_markdown(rows, skipped, prices, cc="USD"):
         lines.append(f"| {r.action} | `{r.address}` | {b} | {a} | {d} |")
     if skipped:
         lines += ["", "Not priced yet: " + ", ".join(f"`{s}`" for s in skipped)]
+    if free is not None:
+        lines += [""] + [f"> ⚠️ {w}" for w in free.warnings()] + ["", FREE_NOTE]
     lines += ["", f"<sub>Prices: {prices.source}. List prices, {HOURS_PER_MONTH} h/month, "
-              "before discounts and free tier. Generated by "
+              f"{_price_note(free)}. Generated by "
               "[hisaab](https://github.com/moostoopha/hisaab).</sub>"]
     return "\n".join(lines)
 
 
-def render_json(rows, skipped, prices, cc="USD"):
+def render_json(rows, skipped, prices, cc="USD", free=None):
     return json.dumps({
         "tool": "hisaab", "version": __version__, "currency": cc,
         "monthly_delta": round(totals(rows), 2), "price_source": prices.source,
@@ -560,7 +651,8 @@ def render_json(rows, skipped, prices, cc="USD"):
             "monthly_delta": round(r.delta, 2), "priced": r.priced, "note": r.note,
             "lines": [{"item": d, "monthly": round(v, 2)} for d, v in (r.after or r.before).lines],
         } for r in rows],
-        "not_priced": skipped}, indent=2)
+        "not_priced": skipped,
+        "always_free": None if free is None else {"warnings": free.warnings()}}, indent=2)
 
 
 RENDERERS = {"text": render_text, "markdown": render_markdown, "json": render_json}
@@ -576,6 +668,8 @@ def main(argv=None):
                         help="price currency (non-USD needs --refresh-prices first)")
     parser.add_argument("--usage", metavar="FILE",
                         help="JSON usage file for usage-based costs (storage GB, requests, egress)")
+    parser.add_argument("--free-tier", action="store_true",
+                        help="apply OCI Always Free allowances and warn when a change goes over them")
     parser.add_argument("--fail-over", type=float, metavar="AMOUNT",
                         help="exit 1 if the monthly bill grows by more than AMOUNT")
     parser.add_argument("--refresh-prices", action="store_true",
@@ -603,12 +697,14 @@ def main(argv=None):
             with open(args.plan, encoding="utf-8") as fh:
                 plan = json.load(fh)
         usage = load_usage(args.usage) if args.usage else None
-        rows, skipped = analyse(plan, prices, usage)
+        result = analyse(plan, prices, usage, free_tier=args.free_tier)
+        rows, skipped = result[0], result[1]
+        free = result[2] if args.free_tier else None
     except (OSError, ValueError) as exc:
         print(f"hisaab: ERROR - {exc}", file=sys.stderr)
         return 2
 
-    print(RENDERERS[args.format](rows, skipped, prices, args.currency))
+    print(RENDERERS[args.format](rows, skipped, prices, args.currency, free))
     if args.fail_over is not None and totals(rows) > args.fail_over:
         print(f"hisaab: monthly increase is over the limit of {args.fail_over:g} {args.currency}",
               file=sys.stderr)

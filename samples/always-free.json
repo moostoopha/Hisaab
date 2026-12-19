@@ -1,0 +1,106 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "oci_core_instance.web",
+      "mode": "managed",
+      "type": "oci_core_instance",
+      "name": "web",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "shape": "VM.Standard.A1.Flex",
+          "shape_config": [
+            {
+              "ocpus": 2,
+              "memory_in_gbs": 12
+            }
+          ],
+          "source_details": [
+            {
+              "boot_volume_size_in_gbs": "50"
+            }
+          ]
+        },
+        "after": {
+          "shape": "VM.Standard.A1.Flex",
+          "shape_config": [
+            {
+              "ocpus": 2,
+              "memory_in_gbs": 12
+            }
+          ],
+          "source_details": [
+            {
+              "boot_volume_size_in_gbs": "50"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "oci_core_instance.api",
+      "mode": "managed",
+      "type": "oci_core_instance",
+      "name": "api",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "shape": "VM.Standard.A1.Flex",
+          "shape_config": [
+            {
+              "ocpus": 4,
+              "memory_in_gbs": 24
+            }
+          ],
+          "source_details": [
+            {
+              "boot_volume_size_in_gbs": "50"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "address": "oci_core_volume.data",
+      "mode": "managed",
+      "type": "oci_core_volume",
+      "name": "data",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "size_in_gbs": "100"
+        }
+      }
+    },
+    {
+      "address": "oci_load_balancer_load_balancer.lb",
+      "mode": "managed",
+      "type": "oci_load_balancer_load_balancer",
+      "name": "lb",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "shape": "flexible",
+          "shape_details": [
+            {
+              "minimum_bandwidth_in_mbps": 10,
+              "maximum_bandwidth_in_mbps": 10
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
