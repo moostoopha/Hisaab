@@ -126,7 +126,7 @@ terraform show -json tfplan | hisaab -
 
 ## CI
 
-[`.github/workflows/hisaab-pr-comment.yml`](.github/workflows/hisaab-pr-comment.yml)
+[`examples/github-actions/hisaab-pr-comment.yml`](examples/github-actions/hisaab-pr-comment.yml)
 runs `terraform plan`, posts the cost change as a sticky PR comment and job
 summary, and blocks the PR if the monthly increase is above a limit.
 
