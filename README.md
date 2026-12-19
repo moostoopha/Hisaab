@@ -148,8 +148,9 @@ python3 hisaab.py samples/oci-plan.json --usage samples/usage.json
 ## Disclaimer
 
 Estimates are approximate. Always confirm with Oracle's official cost estimator
-and your contract. The Autonomous Database storage price uses Oracle part
-B95706; refresh prices before relying on it for budgeting.
+and your contract. Autonomous Database storage uses part B95754, the part
+Oracle's ECPU billing docs list for database storage; older Oracle documents
+use other storage parts and prices, so refresh prices before budgeting.
 Oracle and OCI are trademarks of Oracle Corporation; hisaab is an independent
 project, not affiliated with Oracle.
 

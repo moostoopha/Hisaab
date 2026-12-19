@@ -55,7 +55,7 @@ SNAPSHOT_USD = {
     # Autonomous Database (ECPU per hour, storage per GB per month)
     "B95702": 0.336, "B95704": 0.0807,      # Transaction Processing ECPU / BYOL
     "B95701": 0.336, "B95703": 0.0807,      # Lakehouse (DW) ECPU / BYOL
-    "B95706": 0.1953,                       # Transaction Processing storage
+    "B95754": 0.0299,                       # Autonomous AI Database storage (ECPU model)
     "B113049": 0.0807,                      # Autonomous AI Vector Database ECPU
     # Base Database Service (ECPU per hour, storage per GB per month)
     "B112724": 0.0251,                      # compute infrastructure
@@ -302,7 +302,8 @@ def estimate_autonomous_db(attrs, prices):
     if gb is None and num(attrs.get("data_storage_size_in_tbs")) is not None:
         gb = num(attrs["data_storage_size_in_tbs"]) * 1024
     if gb:
-        est.add(f"{gb:g} GB database storage", gb * prices.get("B95706"))
+        # Oracle's ECPU billing docs map Autonomous DB storage to part B95754
+        est.add(f"{gb:g} GB database storage", gb * prices.get("B95754"))
     return est
 
 
