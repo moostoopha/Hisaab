@@ -32,7 +32,7 @@ hisaab: monthly cost change +1,677.50 USD (10 resource(s) analysed)
 - **Private by design.** It runs in your own CI and reads only the plan file.
   No cloud credentials, no API key, no data sent anywhere. Prices come from
   Oracle's own public price list.
-- **Zero dependencies.** One Python file, Python 3.8+.
+- **Zero dependencies.** One Python file, Python 3.10+.
 - **Made for pull requests.** Markdown output for a PR comment, JSON for bots
   and AI agents, and `--fail-over` to block changes above a budget.
 
