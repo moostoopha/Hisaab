@@ -109,6 +109,21 @@ Free tier are not applied, so treat the number as the upper bound.
 Any other `oci_*` resource is listed under "Not priced yet", so nothing is
 silently ignored.
 
+## Tested on a real plan
+
+[`examples/oci-demo`](examples/oci-demo) is a small OCI project (VMs, block
+volume, load balancer, Autonomous DB, OKE). Its real `terraform plan` output
+with the `oracle/oci` provider is in
+[`samples/real-oci-plan.json`](samples/real-oci-plan.json) and runs in the test
+suite. Planning new resources needs no OCI account, so you can try it yourself:
+
+```bash
+cd examples/oci-demo
+openssl genrsa -out fake_key.pem 2048     # throwaway key, no API calls are made
+terraform init && terraform plan -refresh=false -out=tfplan
+terraform show -json tfplan | hisaab -
+```
+
 ## CI
 
 [`.github/workflows/hisaab-pr-comment.yml`](.github/workflows/hisaab-pr-comment.yml)

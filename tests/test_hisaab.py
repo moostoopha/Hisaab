@@ -241,6 +241,18 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.run_cli(path, "--fail-over", "100000")[0], 0)
         self.assertEqual(self.run_cli(os.path.join(SAMPLES, "free-only.json"), "--fail-over", "0")[0], 0)
 
+    def test_real_terraform_plan(self):
+        """samples/real-oci-plan.json comes from `terraform plan` with the oracle/oci
+        provider (examples/oci-demo); it stores sizes as strings like "500"."""
+        code, out, _ = self.run_cli(os.path.join(SAMPLES, "real-oci-plan.json"), "--format", "json")
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        by = {r["address"]: r for r in data["resources"]}
+        self.assertAlmostEqual(by["oci_core_volume.data"]["monthly_delta"], 21.25)
+        self.assertAlmostEqual(by["oci_core_instance.app"]["monthly_delta"], 74.40)
+        self.assertAlmostEqual(by["oci_load_balancer_load_balancer.public"]["monthly_delta"], 12.13)
+        self.assertEqual(data["not_priced"], [])
+
     def test_bad_input(self):
         code, _, err = self.run_cli("/nonexistent/plan.json")
         self.assertEqual(code, 2)

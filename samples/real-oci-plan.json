@@ -1,0 +1,1909 @@
+{
+ "format_version": "1.2",
+ "terraform_version": "1.9.8",
+ "planned_values": {
+  "root_module": {
+   "resources": [
+    {
+     "address": "oci_containerengine_cluster.main",
+     "mode": "managed",
+     "type": "oci_containerengine_cluster",
+     "name": "main",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "endpoint_config": [],
+      "kubernetes_version": "v1.31.1",
+      "name": "main",
+      "timeouts": null,
+      "type": "ENHANCED_CLUSTER"
+     },
+     "sensitive_values": {
+      "available_kubernetes_upgrades": [],
+      "cluster_pod_network_options": [],
+      "defined_tags": {},
+      "endpoint_config": [],
+      "endpoints": [],
+      "freeform_tags": {},
+      "image_policy_config": [],
+      "metadata": [],
+      "options": [],
+      "system_tags": {}
+     }
+    },
+    {
+     "address": "oci_containerengine_node_pool.workers",
+     "mode": "managed",
+     "type": "oci_containerengine_node_pool",
+     "name": "workers",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "kubernetes_version": "v1.31.1",
+      "name": "workers",
+      "node_config_details": [
+       {
+        "compute_cluster_id": null,
+        "placement_configs": [
+         {
+          "availability_domain": "Uocm:EU-FRANKFURT-1-AD-1",
+          "host_group_id": ""
+         }
+        ],
+        "size": 3
+       }
+      ],
+      "node_shape": "VM.Standard.E4.Flex",
+      "node_shape_config": [
+       {
+        "memory_in_gbs": 16,
+        "ocpus": 2
+       }
+      ],
+      "node_source_details": [
+       {
+        "image_id": "ocid1.image.oc1.eu-frankfurt-1.aaaaaaaafakeimage",
+        "source_type": "IMAGE"
+       }
+      ],
+      "secondary_vnics": [],
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "defined_tags": {},
+      "freeform_tags": {},
+      "initial_node_labels": [],
+      "node_config_details": [
+       {
+        "defined_tags": {},
+        "freeform_tags": {},
+        "node_pool_pod_network_option_details": [],
+        "nsg_ids": [],
+        "placement_configs": [
+         {
+          "fault_domains": [],
+          "preemptible_node_config": []
+         }
+        ]
+       }
+      ],
+      "node_eviction_node_pool_settings": [],
+      "node_metadata": {},
+      "node_pool_cycling_details": [],
+      "node_shape_config": [
+       {}
+      ],
+      "node_source": [],
+      "node_source_details": [
+       {}
+      ],
+      "nodes": [],
+      "primary_vnic": [],
+      "secondary_vnics": [],
+      "subnet_ids": [],
+      "system_tags": {}
+     }
+    },
+    {
+     "address": "oci_core_instance.app",
+     "mode": "managed",
+     "type": "oci_core_instance",
+     "name": "app",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "async": null,
+      "availability_domain": "Uocm:EU-FRANKFURT-1-AD-1",
+      "cluster_placement_group_id": null,
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "create_vnic_details": [
+       {
+        "assign_private_dns_record": null,
+        "assign_public_ip": "true"
+       }
+      ],
+      "is_local_nvme_data_loss_acknowledged": false,
+      "preserve_boot_volume": null,
+      "preserve_data_volumes_created_at_launch": null,
+      "shape": "VM.Standard.E5.Flex",
+      "shape_config": [
+       {
+        "memory_in_gbs": 16,
+        "ocpus": 2
+       }
+      ],
+      "source_details": [
+       {
+        "boot_volume_size_in_gbs": "100",
+        "boot_volume_vpus_per_gb": "20",
+        "is_preserve_boot_volume_enabled": null,
+        "kms_key_id": null,
+        "source_id": "ocid1.image.oc1.eu-frankfurt-1.aaaaaaaafakeimage",
+        "source_type": "image"
+       }
+      ],
+      "timeouts": null,
+      "update_operation_constraint": null
+     },
+     "sensitive_values": {
+      "agent_config": [],
+      "availability_config": [],
+      "create_vnic_details": [
+       {
+        "defined_tags": {},
+        "freeform_tags": {},
+        "ipv6address_ipv6subnet_cidr_pair_details": [],
+        "nsg_ids": [],
+        "security_attributes": {}
+       }
+      ],
+      "defined_tags": {},
+      "extended_metadata": {},
+      "freeform_tags": {},
+      "instance_options": [],
+      "launch_options": [],
+      "launch_volume_attachments": [],
+      "licensing_configs": [],
+      "metadata": {},
+      "placement_constraint_details": [],
+      "platform_config": [],
+      "preemptible_instance_config": [],
+      "security_attributes": {},
+      "shape_config": [
+       {}
+      ],
+      "source_details": [
+       {
+        "instance_source_image_filter_details": []
+       }
+      ],
+      "system_tags": {}
+     }
+    },
+    {
+     "address": "oci_core_instance.arm",
+     "mode": "managed",
+     "type": "oci_core_instance",
+     "name": "arm",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "async": null,
+      "availability_domain": "Uocm:EU-FRANKFURT-1-AD-1",
+      "cluster_placement_group_id": null,
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "create_vnic_details": [
+       {
+        "assign_private_dns_record": null,
+        "assign_public_ip": "true"
+       }
+      ],
+      "is_local_nvme_data_loss_acknowledged": false,
+      "preserve_boot_volume": null,
+      "preserve_data_volumes_created_at_launch": null,
+      "shape": "VM.Standard.A1.Flex",
+      "shape_config": [
+       {
+        "memory_in_gbs": 24,
+        "ocpus": 4
+       }
+      ],
+      "source_details": [
+       {
+        "is_preserve_boot_volume_enabled": null,
+        "kms_key_id": null,
+        "source_id": "ocid1.image.oc1.eu-frankfurt-1.aaaaaaaafakeimage",
+        "source_type": "image"
+       }
+      ],
+      "timeouts": null,
+      "update_operation_constraint": null
+     },
+     "sensitive_values": {
+      "agent_config": [],
+      "availability_config": [],
+      "create_vnic_details": [
+       {
+        "defined_tags": {},
+        "freeform_tags": {},
+        "ipv6address_ipv6subnet_cidr_pair_details": [],
+        "nsg_ids": [],
+        "security_attributes": {}
+       }
+      ],
+      "defined_tags": {},
+      "extended_metadata": {},
+      "freeform_tags": {},
+      "instance_options": [],
+      "launch_options": [],
+      "launch_volume_attachments": [],
+      "licensing_configs": [],
+      "metadata": {},
+      "placement_constraint_details": [],
+      "platform_config": [],
+      "preemptible_instance_config": [],
+      "security_attributes": {},
+      "shape_config": [
+       {}
+      ],
+      "source_details": [
+       {
+        "instance_source_image_filter_details": []
+       }
+      ],
+      "system_tags": {}
+     }
+    },
+    {
+     "address": "oci_core_subnet.app",
+     "mode": "managed",
+     "type": "oci_core_subnet",
+     "name": "app",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "cidr_block": "10.0.1.0/24",
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "defined_tags": {},
+      "freeform_tags": {},
+      "ipv4cidr_blocks": [],
+      "ipv6cidr_blocks": [],
+      "security_list_ids": []
+     }
+    },
+    {
+     "address": "oci_core_vcn.main",
+     "mode": "managed",
+     "type": "oci_core_vcn",
+     "name": "main",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "cidr_blocks": [
+       "10.0.0.0/16"
+      ],
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "byoipv6cidr_blocks": [],
+      "byoipv6cidr_details": [],
+      "cidr_blocks": [
+       false
+      ],
+      "defined_tags": {},
+      "freeform_tags": {},
+      "ipv6cidr_blocks": [],
+      "ipv6private_cidr_blocks": [],
+      "security_attributes": {}
+     }
+    },
+    {
+     "address": "oci_core_volume.data",
+     "mode": "managed",
+     "type": "oci_core_volume",
+     "name": "data",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "availability_domain": "Uocm:EU-FRANKFURT-1-AD-1",
+      "block_volume_replicas_deletion": null,
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "size_in_gbs": "500",
+      "timeouts": null,
+      "vpus_per_gb": "10"
+     },
+     "sensitive_values": {
+      "autotune_policies": [],
+      "block_volume_replicas": [],
+      "defined_tags": {},
+      "freeform_tags": {},
+      "source_details": [],
+      "system_tags": {}
+     }
+    },
+    {
+     "address": "oci_database_autonomous_database.orders",
+     "mode": "managed",
+     "type": "oci_database_autonomous_database",
+     "name": "orders",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "admin_password": "REDACTED",
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "compute_count": 2,
+      "compute_model": "ECPU",
+      "data_storage_size_in_gb": 100,
+      "db_name": "orders",
+      "db_workload": "OLTP",
+      "enable_delete_scheduled_operations": null,
+      "is_disconnect_peer": null,
+      "is_shrink_only": null,
+      "key_version_id": null,
+      "rotate_key_trigger": null,
+      "switchover_to": null,
+      "switchover_to_remote_peer_id": null,
+      "timeouts": null,
+      "vector_user_config": [],
+      "whitelisted_ips": null
+     },
+     "sensitive_values": {
+      "additional_attributes": {},
+      "admin_password": "REDACTED",
+      "apex_details": [],
+      "autonomous_database_maintenance_window": [],
+      "available_upgrade_versions": [],
+      "backup_config": [],
+      "clone_table_space_list": [],
+      "connection_strings": [],
+      "connection_urls": [],
+      "customer_contacts": [],
+      "db_tools_details": [],
+      "defined_tags": {},
+      "encryption_key": [],
+      "encryption_key_history_entry": [],
+      "encryption_key_location_details": [],
+      "freeform_tags": {},
+      "key_history_entry": [],
+      "local_standby_db": [],
+      "long_term_backup_schedule": [],
+      "nsg_ids": [],
+      "peer_db_ids": [],
+      "provisionable_cpus": [],
+      "public_connection_urls": [],
+      "remote_disaster_recovery_configuration": [],
+      "resource_pool_summary": [],
+      "scheduled_maintenance_window": [],
+      "scheduled_operations": [],
+      "security_attributes": {},
+      "standby_db": [],
+      "standby_whitelisted_ips": [],
+      "supported_regions_to_clone_to": [],
+      "system_tags": {},
+      "transportable_tablespace": [],
+      "vanity_connection_urls": [],
+      "vanity_url_details": [],
+      "vector_user_config": []
+     }
+    },
+    {
+     "address": "oci_load_balancer_load_balancer.public",
+     "mode": "managed",
+     "type": "oci_load_balancer_load_balancer",
+     "name": "public",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "display_name": "public",
+      "network_security_group_ids": null,
+      "reserved_ips": [],
+      "shape": "flexible",
+      "shape_details": [
+       {
+        "maximum_bandwidth_in_mbps": 200,
+        "minimum_bandwidth_in_mbps": 50
+       }
+      ],
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "defined_tags": {},
+      "freeform_tags": {},
+      "icmp_backend_set_names": [],
+      "icmp_config": [],
+      "ip_address_details": [],
+      "ip_addresses": [],
+      "reserved_ip_addresses": [],
+      "reserved_ips": [],
+      "security_attributes": {},
+      "shape_details": [
+       {}
+      ],
+      "subnet_ids": [],
+      "system_tags": {}
+     }
+    },
+    {
+     "address": "oci_objectstorage_bucket.backups",
+     "mode": "managed",
+     "type": "oci_objectstorage_bucket",
+     "name": "backups",
+     "provider_name": "registry.terraform.io/oracle/oci",
+     "schema_version": 0,
+     "values": {
+      "access_type": "NoPublicAccess",
+      "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+      "metadata": null,
+      "name": "backups",
+      "namespace": "fakenamespace",
+      "retention_rules": [],
+      "timeouts": null
+     },
+     "sensitive_values": {
+      "defined_tags": {},
+      "freeform_tags": {},
+      "retention_rules": []
+     }
+    }
+   ]
+  }
+ },
+ "resource_changes": [
+  {
+   "address": "oci_containerengine_cluster.main",
+   "mode": "managed",
+   "type": "oci_containerengine_cluster",
+   "name": "main",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "endpoint_config": [],
+     "kubernetes_version": "v1.31.1",
+     "name": "main",
+     "timeouts": null,
+     "type": "ENHANCED_CLUSTER"
+    },
+    "after_unknown": {
+     "available_kubernetes_upgrades": true,
+     "cluster_pod_network_options": true,
+     "defined_tags": true,
+     "endpoint_config": [],
+     "endpoints": true,
+     "freeform_tags": true,
+     "id": true,
+     "image_policy_config": true,
+     "kms_key_id": true,
+     "lifecycle_details": true,
+     "metadata": true,
+     "open_id_connect_discovery_endpoint": true,
+     "open_id_connect_discovery_key": true,
+     "options": true,
+     "state": true,
+     "system_tags": true,
+     "vcn_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "available_kubernetes_upgrades": [],
+     "cluster_pod_network_options": [],
+     "defined_tags": {},
+     "endpoint_config": [],
+     "endpoints": [],
+     "freeform_tags": {},
+     "image_policy_config": [],
+     "metadata": [],
+     "options": [],
+     "system_tags": {}
+    }
+   }
+  },
+  {
+   "address": "oci_containerengine_node_pool.workers",
+   "mode": "managed",
+   "type": "oci_containerengine_node_pool",
+   "name": "workers",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "kubernetes_version": "v1.31.1",
+     "name": "workers",
+     "node_config_details": [
+      {
+       "compute_cluster_id": null,
+       "placement_configs": [
+        {
+         "availability_domain": "Uocm:EU-FRANKFURT-1-AD-1",
+         "host_group_id": ""
+        }
+       ],
+       "size": 3
+      }
+     ],
+     "node_shape": "VM.Standard.E4.Flex",
+     "node_shape_config": [
+      {
+       "memory_in_gbs": 16,
+       "ocpus": 2
+      }
+     ],
+     "node_source_details": [
+      {
+       "image_id": "ocid1.image.oc1.eu-frankfurt-1.aaaaaaaafakeimage",
+       "source_type": "IMAGE"
+      }
+     ],
+     "secondary_vnics": [],
+     "timeouts": null
+    },
+    "after_unknown": {
+     "cluster_id": true,
+     "defined_tags": true,
+     "freeform_tags": true,
+     "id": true,
+     "initial_node_labels": true,
+     "lifecycle_details": true,
+     "network_launch_type": true,
+     "node_config_details": [
+      {
+       "defined_tags": true,
+       "freeform_tags": true,
+       "is_pv_encryption_in_transit_enabled": true,
+       "kms_key_id": true,
+       "node_pool_pod_network_option_details": true,
+       "nsg_ids": true,
+       "placement_configs": [
+        {
+         "capacity_reservation_id": true,
+         "fault_domains": true,
+         "preemptible_node_config": true,
+         "subnet_id": true
+        }
+       ]
+      }
+     ],
+     "node_eviction_node_pool_settings": true,
+     "node_image_id": true,
+     "node_image_name": true,
+     "node_metadata": true,
+     "node_pool_cycling_details": true,
+     "node_shape_config": [
+      {}
+     ],
+     "node_source": true,
+     "node_source_details": [
+      {
+       "boot_volume_size_in_gbs": true
+      }
+     ],
+     "nodes": true,
+     "primary_vnic": true,
+     "quantity_per_subnet": true,
+     "secondary_vnics": [],
+     "ssh_public_key": true,
+     "state": true,
+     "subnet_ids": true,
+     "system_tags": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "defined_tags": {},
+     "freeform_tags": {},
+     "initial_node_labels": [],
+     "node_config_details": [
+      {
+       "defined_tags": {},
+       "freeform_tags": {},
+       "node_pool_pod_network_option_details": [],
+       "nsg_ids": [],
+       "placement_configs": [
+        {
+         "fault_domains": [],
+         "preemptible_node_config": []
+        }
+       ]
+      }
+     ],
+     "node_eviction_node_pool_settings": [],
+     "node_metadata": {},
+     "node_pool_cycling_details": [],
+     "node_shape_config": [
+      {}
+     ],
+     "node_source": [],
+     "node_source_details": [
+      {}
+     ],
+     "nodes": [],
+     "primary_vnic": [],
+     "secondary_vnics": [],
+     "subnet_ids": [],
+     "system_tags": {}
+    }
+   }
+  },
+  {
+   "address": "oci_core_instance.app",
+   "mode": "managed",
+   "type": "oci_core_instance",
+   "name": "app",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "async": null,
+     "availability_domain": "Uocm:EU-FRANKFURT-1-AD-1",
+     "cluster_placement_group_id": null,
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "create_vnic_details": [
+      {
+       "assign_private_dns_record": null,
+       "assign_public_ip": "true"
+      }
+     ],
+     "is_local_nvme_data_loss_acknowledged": false,
+     "preserve_boot_volume": null,
+     "preserve_data_volumes_created_at_launch": null,
+     "shape": "VM.Standard.E5.Flex",
+     "shape_config": [
+      {
+       "memory_in_gbs": 16,
+       "ocpus": 2
+      }
+     ],
+     "source_details": [
+      {
+       "boot_volume_size_in_gbs": "100",
+       "boot_volume_vpus_per_gb": "20",
+       "is_preserve_boot_volume_enabled": null,
+       "kms_key_id": null,
+       "source_id": "ocid1.image.oc1.eu-frankfurt-1.aaaaaaaafakeimage",
+       "source_type": "image"
+      }
+     ],
+     "timeouts": null,
+     "update_operation_constraint": null
+    },
+    "after_unknown": {
+     "agent_config": true,
+     "availability_config": true,
+     "boot_volume_id": true,
+     "capacity_reservation_id": true,
+     "compute_cluster_id": true,
+     "create_vnic_details": [
+      {
+       "assign_ipv6ip": true,
+       "defined_tags": true,
+       "display_name": true,
+       "freeform_tags": true,
+       "hostname_label": true,
+       "ipv6address_ipv6subnet_cidr_pair_details": true,
+       "nsg_ids": true,
+       "private_ip": true,
+       "private_ip_id": true,
+       "security_attributes": true,
+       "skip_source_dest_check": true,
+       "subnet_cidr": true,
+       "subnet_id": true,
+       "vlan_id": true
+      }
+     ],
+     "dedicated_vm_host_id": true,
+     "defined_tags": true,
+     "display_name": true,
+     "extended_metadata": true,
+     "fault_domain": true,
+     "freeform_tags": true,
+     "hostname_label": true,
+     "id": true,
+     "image": true,
+     "instance_configuration_id": true,
+     "instance_options": true,
+     "ipxe_script": true,
+     "is_ai_enterprise_enabled": true,
+     "is_cross_numa_node": true,
+     "is_pv_encryption_in_transit_enabled": true,
+     "launch_mode": true,
+     "launch_options": true,
+     "launch_volume_attachments": true,
+     "licensing_configs": true,
+     "metadata": true,
+     "placement_constraint_details": true,
+     "platform_config": true,
+     "preemptible_instance_config": true,
+     "private_ip": true,
+     "public_ip": true,
+     "region": true,
+     "security_attributes": true,
+     "security_attributes_state": true,
+     "shape_config": [
+      {
+       "baseline_ocpu_utilization": true,
+       "gpu_description": true,
+       "gpus": true,
+       "local_disk_description": true,
+       "local_disks": true,
+       "local_disks_total_size_in_gbs": true,
+       "local_volume_size_in_gbs": true,
+       "max_vnic_attachments": true,
+       "networking_bandwidth_in_gbps": true,
+       "nvmes": true,
+       "processor_description": true,
+       "resource_management": true,
+       "vcpus": true
+      }
+     ],
+     "source_details": [
+      {
+       "instance_source_image_filter_details": true
+      }
+     ],
+     "state": true,
+     "subnet_id": true,
+     "system_tags": true,
+     "time_created": true,
+     "time_maintenance_reboot_due": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "agent_config": [],
+     "availability_config": [],
+     "create_vnic_details": [
+      {
+       "defined_tags": {},
+       "freeform_tags": {},
+       "ipv6address_ipv6subnet_cidr_pair_details": [],
+       "nsg_ids": [],
+       "security_attributes": {}
+      }
+     ],
+     "defined_tags": {},
+     "extended_metadata": {},
+     "freeform_tags": {},
+     "instance_options": [],
+     "launch_options": [],
+     "launch_volume_attachments": [],
+     "licensing_configs": [],
+     "metadata": {},
+     "placement_constraint_details": [],
+     "platform_config": [],
+     "preemptible_instance_config": [],
+     "security_attributes": {},
+     "shape_config": [
+      {}
+     ],
+     "source_details": [
+      {
+       "instance_source_image_filter_details": []
+      }
+     ],
+     "system_tags": {}
+    }
+   }
+  },
+  {
+   "address": "oci_core_instance.arm",
+   "mode": "managed",
+   "type": "oci_core_instance",
+   "name": "arm",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "async": null,
+     "availability_domain": "Uocm:EU-FRANKFURT-1-AD-1",
+     "cluster_placement_group_id": null,
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "create_vnic_details": [
+      {
+       "assign_private_dns_record": null,
+       "assign_public_ip": "true"
+      }
+     ],
+     "is_local_nvme_data_loss_acknowledged": false,
+     "preserve_boot_volume": null,
+     "preserve_data_volumes_created_at_launch": null,
+     "shape": "VM.Standard.A1.Flex",
+     "shape_config": [
+      {
+       "memory_in_gbs": 24,
+       "ocpus": 4
+      }
+     ],
+     "source_details": [
+      {
+       "is_preserve_boot_volume_enabled": null,
+       "kms_key_id": null,
+       "source_id": "ocid1.image.oc1.eu-frankfurt-1.aaaaaaaafakeimage",
+       "source_type": "image"
+      }
+     ],
+     "timeouts": null,
+     "update_operation_constraint": null
+    },
+    "after_unknown": {
+     "agent_config": true,
+     "availability_config": true,
+     "boot_volume_id": true,
+     "capacity_reservation_id": true,
+     "compute_cluster_id": true,
+     "create_vnic_details": [
+      {
+       "assign_ipv6ip": true,
+       "defined_tags": true,
+       "display_name": true,
+       "freeform_tags": true,
+       "hostname_label": true,
+       "ipv6address_ipv6subnet_cidr_pair_details": true,
+       "nsg_ids": true,
+       "private_ip": true,
+       "private_ip_id": true,
+       "security_attributes": true,
+       "skip_source_dest_check": true,
+       "subnet_cidr": true,
+       "subnet_id": true,
+       "vlan_id": true
+      }
+     ],
+     "dedicated_vm_host_id": true,
+     "defined_tags": true,
+     "display_name": true,
+     "extended_metadata": true,
+     "fault_domain": true,
+     "freeform_tags": true,
+     "hostname_label": true,
+     "id": true,
+     "image": true,
+     "instance_configuration_id": true,
+     "instance_options": true,
+     "ipxe_script": true,
+     "is_ai_enterprise_enabled": true,
+     "is_cross_numa_node": true,
+     "is_pv_encryption_in_transit_enabled": true,
+     "launch_mode": true,
+     "launch_options": true,
+     "launch_volume_attachments": true,
+     "licensing_configs": true,
+     "metadata": true,
+     "placement_constraint_details": true,
+     "platform_config": true,
+     "preemptible_instance_config": true,
+     "private_ip": true,
+     "public_ip": true,
+     "region": true,
+     "security_attributes": true,
+     "security_attributes_state": true,
+     "shape_config": [
+      {
+       "baseline_ocpu_utilization": true,
+       "gpu_description": true,
+       "gpus": true,
+       "local_disk_description": true,
+       "local_disks": true,
+       "local_disks_total_size_in_gbs": true,
+       "local_volume_size_in_gbs": true,
+       "max_vnic_attachments": true,
+       "networking_bandwidth_in_gbps": true,
+       "nvmes": true,
+       "processor_description": true,
+       "resource_management": true,
+       "vcpus": true
+      }
+     ],
+     "source_details": [
+      {
+       "boot_volume_size_in_gbs": true,
+       "boot_volume_vpus_per_gb": true,
+       "instance_source_image_filter_details": true
+      }
+     ],
+     "state": true,
+     "subnet_id": true,
+     "system_tags": true,
+     "time_created": true,
+     "time_maintenance_reboot_due": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "agent_config": [],
+     "availability_config": [],
+     "create_vnic_details": [
+      {
+       "defined_tags": {},
+       "freeform_tags": {},
+       "ipv6address_ipv6subnet_cidr_pair_details": [],
+       "nsg_ids": [],
+       "security_attributes": {}
+      }
+     ],
+     "defined_tags": {},
+     "extended_metadata": {},
+     "freeform_tags": {},
+     "instance_options": [],
+     "launch_options": [],
+     "launch_volume_attachments": [],
+     "licensing_configs": [],
+     "metadata": {},
+     "placement_constraint_details": [],
+     "platform_config": [],
+     "preemptible_instance_config": [],
+     "security_attributes": {},
+     "shape_config": [
+      {}
+     ],
+     "source_details": [
+      {
+       "instance_source_image_filter_details": []
+      }
+     ],
+     "system_tags": {}
+    }
+   }
+  },
+  {
+   "address": "oci_core_subnet.app",
+   "mode": "managed",
+   "type": "oci_core_subnet",
+   "name": "app",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "cidr_block": "10.0.1.0/24",
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "timeouts": null
+    },
+    "after_unknown": {
+     "availability_domain": true,
+     "defined_tags": true,
+     "dhcp_options_id": true,
+     "display_name": true,
+     "dns_label": true,
+     "freeform_tags": true,
+     "id": true,
+     "ipv4cidr_blocks": true,
+     "ipv6cidr_block": true,
+     "ipv6cidr_blocks": true,
+     "ipv6virtual_router_ip": true,
+     "prohibit_internet_ingress": true,
+     "prohibit_public_ip_on_vnic": true,
+     "route_table_id": true,
+     "security_list_ids": true,
+     "state": true,
+     "subnet_domain_name": true,
+     "time_created": true,
+     "vcn_id": true,
+     "virtual_router_ip": true,
+     "virtual_router_mac": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "defined_tags": {},
+     "freeform_tags": {},
+     "ipv4cidr_blocks": [],
+     "ipv6cidr_blocks": [],
+     "security_list_ids": []
+    }
+   }
+  },
+  {
+   "address": "oci_core_vcn.main",
+   "mode": "managed",
+   "type": "oci_core_vcn",
+   "name": "main",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "cidr_blocks": [
+      "10.0.0.0/16"
+     ],
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "timeouts": null
+    },
+    "after_unknown": {
+     "byoipv6cidr_blocks": true,
+     "byoipv6cidr_details": true,
+     "cidr_block": true,
+     "cidr_blocks": [
+      false
+     ],
+     "default_dhcp_options_id": true,
+     "default_route_table_id": true,
+     "default_security_list_id": true,
+     "defined_tags": true,
+     "display_name": true,
+     "dns_label": true,
+     "freeform_tags": true,
+     "id": true,
+     "ipv6cidr_blocks": true,
+     "ipv6private_cidr_blocks": true,
+     "is_ipv6enabled": true,
+     "is_oracle_gua_allocation_enabled": true,
+     "security_attributes": true,
+     "state": true,
+     "time_created": true,
+     "vcn_domain_name": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "byoipv6cidr_blocks": [],
+     "byoipv6cidr_details": [],
+     "cidr_blocks": [
+      false
+     ],
+     "defined_tags": {},
+     "freeform_tags": {},
+     "ipv6cidr_blocks": [],
+     "ipv6private_cidr_blocks": [],
+     "security_attributes": {}
+    }
+   }
+  },
+  {
+   "address": "oci_core_volume.data",
+   "mode": "managed",
+   "type": "oci_core_volume",
+   "name": "data",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "availability_domain": "Uocm:EU-FRANKFURT-1-AD-1",
+     "block_volume_replicas_deletion": null,
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "size_in_gbs": "500",
+     "timeouts": null,
+     "vpus_per_gb": "10"
+    },
+    "after_unknown": {
+     "auto_tuned_vpus_per_gb": true,
+     "autotune_policies": true,
+     "backup_policy_id": true,
+     "block_volume_replicas": true,
+     "cluster_placement_group_id": true,
+     "defined_tags": true,
+     "display_name": true,
+     "freeform_tags": true,
+     "id": true,
+     "is_auto_tune_enabled": true,
+     "is_hydrated": true,
+     "is_reservations_enabled": true,
+     "kms_key_id": true,
+     "size_in_mbs": true,
+     "source_details": true,
+     "state": true,
+     "system_tags": true,
+     "time_created": true,
+     "volume_backup_id": true,
+     "volume_group_id": true,
+     "xrc_kms_key_id": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "autotune_policies": [],
+     "block_volume_replicas": [],
+     "defined_tags": {},
+     "freeform_tags": {},
+     "source_details": [],
+     "system_tags": {}
+    }
+   }
+  },
+  {
+   "address": "oci_database_autonomous_database.orders",
+   "mode": "managed",
+   "type": "oci_database_autonomous_database",
+   "name": "orders",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "admin_password": "REDACTED",
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "compute_count": 2,
+     "compute_model": "ECPU",
+     "data_storage_size_in_gb": 100,
+     "db_name": "orders",
+     "db_workload": "OLTP",
+     "enable_delete_scheduled_operations": null,
+     "is_disconnect_peer": null,
+     "is_shrink_only": null,
+     "key_version_id": null,
+     "rotate_key_trigger": null,
+     "switchover_to": null,
+     "switchover_to_remote_peer_id": null,
+     "timeouts": null,
+     "vector_user_config": [],
+     "whitelisted_ips": null
+    },
+    "after_unknown": {
+     "actual_used_data_storage_size_in_tbs": true,
+     "ad_scheduled_for_update": true,
+     "additional_attributes": true,
+     "allocated_storage_size_in_tbs": true,
+     "apex_details": true,
+     "are_primary_whitelisted_ips_used": true,
+     "auto_refresh_frequency_in_seconds": true,
+     "auto_refresh_point_lag_in_seconds": true,
+     "autonomous_container_database_id": true,
+     "autonomous_database_backup_id": true,
+     "autonomous_database_id": true,
+     "autonomous_database_maintenance_window": true,
+     "autonomous_maintenance_schedule_type": true,
+     "availability_domain": true,
+     "available_upgrade_versions": true,
+     "backup_config": true,
+     "backup_retention_period_in_days": true,
+     "byol_compute_count_limit": true,
+     "character_set": true,
+     "clone_table_space_list": true,
+     "clone_type": true,
+     "cluster_placement_group_id": true,
+     "connection_strings": true,
+     "connection_urls": true,
+     "cpu_core_count": true,
+     "customer_contacts": true,
+     "data_safe_status": true,
+     "data_storage_size_in_tbs": true,
+     "database_edition": true,
+     "database_management_status": true,
+     "dataguard_region_type": true,
+     "db_tools_details": true,
+     "db_version": true,
+     "defined_tags": true,
+     "disaster_recovery_region_type": true,
+     "disaster_recovery_type": true,
+     "display_name": true,
+     "encryption_key": true,
+     "encryption_key_history_entry": true,
+     "encryption_key_location_details": true,
+     "external_location_zone": true,
+     "failed_data_recovery_in_seconds": true,
+     "freeform_tags": true,
+     "id": true,
+     "in_memory_area_in_gbs": true,
+     "in_memory_percentage": true,
+     "infrastructure_type": true,
+     "is_access_control_enabled": true,
+     "is_auto_scaling_enabled": true,
+     "is_auto_scaling_for_storage_enabled": true,
+     "is_backup_retention_locked": true,
+     "is_data_guard_enabled": true,
+     "is_dedicated": true,
+     "is_dev_tier": true,
+     "is_disable_ad_update_schedule": true,
+     "is_disable_db_version_upgrade_schedule": true,
+     "is_free_tier": true,
+     "is_local_data_guard_enabled": true,
+     "is_mtls_connection_required": true,
+     "is_preview": true,
+     "is_preview_version_with_service_terms_accepted": true,
+     "is_reconnect_clone_enabled": true,
+     "is_refreshable_clone": true,
+     "is_remote_data_guard_enabled": true,
+     "is_replicate_automatic_backups": true,
+     "is_schedule_ad_update_to_earliest": true,
+     "is_schedule_db_version_upgrade_to_earliest": true,
+     "key_history_entry": true,
+     "key_store_id": true,
+     "key_store_wallet_name": true,
+     "kms_key_id": true,
+     "kms_key_lifecycle_details": true,
+     "kms_key_version_id": true,
+     "license_model": true,
+     "lifecycle_details": true,
+     "local_adg_auto_failover_max_data_loss_limit": true,
+     "local_adg_resource_pool_leader_id": true,
+     "local_disaster_recovery_type": true,
+     "local_standby_db": true,
+     "long_term_backup_schedule": true,
+     "maintenance_target_component": true,
+     "max_cpu_core_count": true,
+     "memory_per_compute_unit_in_gbs": true,
+     "memory_per_oracle_compute_unit_in_gbs": true,
+     "ncharacter_set": true,
+     "net_services_architecture": true,
+     "next_long_term_backup_time_stamp": true,
+     "nsg_ids": true,
+     "ocpu_count": true,
+     "open_mode": true,
+     "operations_insights_status": true,
+     "peer_db_id": true,
+     "peer_db_ids": true,
+     "permission_level": true,
+     "private_endpoint": true,
+     "private_endpoint_ip": true,
+     "private_endpoint_label": true,
+     "provisionable_cpus": true,
+     "public_connection_urls": true,
+     "public_endpoint": true,
+     "refreshable_mode": true,
+     "refreshable_status": true,
+     "remote_disaster_recovery_configuration": true,
+     "remote_disaster_recovery_type": true,
+     "resource_pool_leader_id": true,
+     "resource_pool_summary": true,
+     "role": true,
+     "scheduled_maintenance_window": true,
+     "scheduled_operations": true,
+     "secret_id": true,
+     "secret_version_number": true,
+     "security_attributes": true,
+     "service_console_url": true,
+     "shrink_adb_trigger": true,
+     "source": true,
+     "source_id": true,
+     "standby_db": true,
+     "standby_whitelisted_ips": true,
+     "state": true,
+     "subnet_id": true,
+     "subscription_id": true,
+     "supported_regions_to_clone_to": true,
+     "system_tags": true,
+     "time_created": true,
+     "time_data_guard_role_changed": true,
+     "time_deletion_of_free_autonomous_database": true,
+     "time_disaster_recovery_role_changed": true,
+     "time_earliest_available_ad_update": true,
+     "time_earliest_available_db_version_upgrade": true,
+     "time_latest_available_ad_update": true,
+     "time_latest_available_db_version_upgrade": true,
+     "time_local_data_guard_enabled": true,
+     "time_maintenance_begin": true,
+     "time_maintenance_end": true,
+     "time_maintenance_pause_until": true,
+     "time_of_auto_refresh_start": true,
+     "time_of_joining_resource_pool": true,
+     "time_of_last_failover": true,
+     "time_of_last_refresh": true,
+     "time_of_last_refresh_point": true,
+     "time_of_last_switchover": true,
+     "time_of_next_refresh": true,
+     "time_reclamation_of_free_autonomous_database": true,
+     "time_scheduled_ad_update": true,
+     "time_scheduled_db_version_upgrade": true,
+     "time_scheduled_maintenance_window_update": true,
+     "time_undeleted": true,
+     "time_until_reconnect_clone_enabled": true,
+     "timestamp": true,
+     "total_backup_storage_size_in_gbs": true,
+     "transportable_tablespace": true,
+     "use_latest_available_backup_time_stamp": true,
+     "used_data_storage_size_in_gbs": true,
+     "used_data_storage_size_in_tbs": true,
+     "vanity_connection_urls": true,
+     "vanity_url_details": true,
+     "vault_id": true,
+     "vector_user_config": []
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "additional_attributes": {},
+     "admin_password": "REDACTED",
+     "apex_details": [],
+     "autonomous_database_maintenance_window": [],
+     "available_upgrade_versions": [],
+     "backup_config": [],
+     "clone_table_space_list": [],
+     "connection_strings": [],
+     "connection_urls": [],
+     "customer_contacts": [],
+     "db_tools_details": [],
+     "defined_tags": {},
+     "encryption_key": [],
+     "encryption_key_history_entry": [],
+     "encryption_key_location_details": [],
+     "freeform_tags": {},
+     "key_history_entry": [],
+     "local_standby_db": [],
+     "long_term_backup_schedule": [],
+     "nsg_ids": [],
+     "peer_db_ids": [],
+     "provisionable_cpus": [],
+     "public_connection_urls": [],
+     "remote_disaster_recovery_configuration": [],
+     "resource_pool_summary": [],
+     "scheduled_maintenance_window": [],
+     "scheduled_operations": [],
+     "security_attributes": {},
+     "standby_db": [],
+     "standby_whitelisted_ips": [],
+     "supported_regions_to_clone_to": [],
+     "system_tags": {},
+     "transportable_tablespace": [],
+     "vanity_connection_urls": [],
+     "vanity_url_details": [],
+     "vector_user_config": []
+    }
+   }
+  },
+  {
+   "address": "oci_load_balancer_load_balancer.public",
+   "mode": "managed",
+   "type": "oci_load_balancer_load_balancer",
+   "name": "public",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "display_name": "public",
+     "network_security_group_ids": null,
+     "reserved_ips": [],
+     "shape": "flexible",
+     "shape_details": [
+      {
+       "maximum_bandwidth_in_mbps": 200,
+       "minimum_bandwidth_in_mbps": 50
+      }
+     ],
+     "timeouts": null
+    },
+    "after_unknown": {
+     "defined_tags": true,
+     "freeform_tags": true,
+     "icmp_backend_set_names": true,
+     "icmp_config": true,
+     "id": true,
+     "ip_address_details": true,
+     "ip_addresses": true,
+     "ip_mode": true,
+     "ipv6subnet_cidr": true,
+     "is_delete_protection_enabled": true,
+     "is_private": true,
+     "is_request_id_enabled": true,
+     "request_id_header": true,
+     "reserved_ip_addresses": true,
+     "reserved_ips": [],
+     "security_attributes": true,
+     "shape_details": [
+      {}
+     ],
+     "state": true,
+     "subnet_ids": true,
+     "system_tags": true,
+     "time_created": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "defined_tags": {},
+     "freeform_tags": {},
+     "icmp_backend_set_names": [],
+     "icmp_config": [],
+     "ip_address_details": [],
+     "ip_addresses": [],
+     "reserved_ip_addresses": [],
+     "reserved_ips": [],
+     "security_attributes": {},
+     "shape_details": [
+      {}
+     ],
+     "subnet_ids": [],
+     "system_tags": {}
+    }
+   }
+  },
+  {
+   "address": "oci_objectstorage_bucket.backups",
+   "mode": "managed",
+   "type": "oci_objectstorage_bucket",
+   "name": "backups",
+   "provider_name": "registry.terraform.io/oracle/oci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "before": null,
+    "after": {
+     "access_type": "NoPublicAccess",
+     "compartment_id": "ocid1.compartment.oc1..aaaaaaaafakecompartment",
+     "metadata": null,
+     "name": "backups",
+     "namespace": "fakenamespace",
+     "retention_rules": [],
+     "timeouts": null
+    },
+    "after_unknown": {
+     "approximate_count": true,
+     "approximate_size": true,
+     "auto_tiering": true,
+     "bucket_id": true,
+     "bucket_scope": true,
+     "created_by": true,
+     "defined_tags": true,
+     "etag": true,
+     "freeform_tags": true,
+     "id": true,
+     "is_bucket_key_enabled": true,
+     "is_read_only": true,
+     "kms_key_id": true,
+     "object_events_enabled": true,
+     "object_lifecycle_policy_etag": true,
+     "replication_enabled": true,
+     "retention_rules": [],
+     "storage_tier": true,
+     "time_created": true,
+     "versioning": true
+    },
+    "before_sensitive": false,
+    "after_sensitive": {
+     "defined_tags": {},
+     "freeform_tags": {},
+     "retention_rules": []
+    }
+   }
+  }
+ ],
+ "configuration": {
+  "provider_config": {
+   "oci": {
+    "name": "oci",
+    "full_name": "registry.terraform.io/oracle/oci",
+    "expressions": {
+     "fingerprint": {
+      "constant_value": "11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00"
+     },
+     "private_key_path": {
+      "references": [
+       "path.module"
+      ]
+     },
+     "region": {
+      "constant_value": "eu-frankfurt-1"
+     },
+     "tenancy_ocid": {
+      "constant_value": "ocid1.tenancy.oc1..aaaaaaaafaketenancy"
+     },
+     "user_ocid": {
+      "constant_value": "ocid1.user.oc1..aaaaaaaafakeuser"
+     }
+    }
+   }
+  },
+  "root_module": {
+   "resources": [
+    {
+     "address": "oci_containerengine_cluster.main",
+     "mode": "managed",
+     "type": "oci_containerengine_cluster",
+     "name": "main",
+     "provider_config_key": "oci",
+     "expressions": {
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "kubernetes_version": {
+       "constant_value": "v1.31.1"
+      },
+      "name": {
+       "constant_value": "main"
+      },
+      "type": {
+       "constant_value": "ENHANCED_CLUSTER"
+      },
+      "vcn_id": {
+       "references": [
+        "oci_core_vcn.main.id",
+        "oci_core_vcn.main"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_containerengine_node_pool.workers",
+     "mode": "managed",
+     "type": "oci_containerengine_node_pool",
+     "name": "workers",
+     "provider_config_key": "oci",
+     "expressions": {
+      "cluster_id": {
+       "references": [
+        "oci_containerengine_cluster.main.id",
+        "oci_containerengine_cluster.main"
+       ]
+      },
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "kubernetes_version": {
+       "constant_value": "v1.31.1"
+      },
+      "name": {
+       "constant_value": "workers"
+      },
+      "node_config_details": [
+       {
+        "placement_configs": [
+         {
+          "availability_domain": {
+           "references": [
+            "local.ad"
+           ]
+          },
+          "subnet_id": {
+           "references": [
+            "oci_core_subnet.app.id",
+            "oci_core_subnet.app"
+           ]
+          }
+         }
+        ],
+        "size": {
+         "constant_value": 3
+        }
+       }
+      ],
+      "node_shape": {
+       "constant_value": "VM.Standard.E4.Flex"
+      },
+      "node_shape_config": [
+       {
+        "memory_in_gbs": {
+         "constant_value": 16
+        },
+        "ocpus": {
+         "constant_value": 2
+        }
+       }
+      ],
+      "node_source_details": [
+       {
+        "image_id": {
+         "references": [
+          "local.image"
+         ]
+        },
+        "source_type": {
+         "constant_value": "IMAGE"
+        }
+       }
+      ]
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_core_instance.app",
+     "mode": "managed",
+     "type": "oci_core_instance",
+     "name": "app",
+     "provider_config_key": "oci",
+     "expressions": {
+      "availability_domain": {
+       "references": [
+        "local.ad"
+       ]
+      },
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "create_vnic_details": [
+       {
+        "subnet_id": {
+         "references": [
+          "oci_core_subnet.app.id",
+          "oci_core_subnet.app"
+         ]
+        }
+       }
+      ],
+      "shape": {
+       "constant_value": "VM.Standard.E5.Flex"
+      },
+      "shape_config": [
+       {
+        "memory_in_gbs": {
+         "constant_value": 16
+        },
+        "ocpus": {
+         "constant_value": 2
+        }
+       }
+      ],
+      "source_details": [
+       {
+        "boot_volume_size_in_gbs": {
+         "constant_value": 100
+        },
+        "boot_volume_vpus_per_gb": {
+         "constant_value": 20
+        },
+        "source_id": {
+         "references": [
+          "local.image"
+         ]
+        },
+        "source_type": {
+         "constant_value": "image"
+        }
+       }
+      ]
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_core_instance.arm",
+     "mode": "managed",
+     "type": "oci_core_instance",
+     "name": "arm",
+     "provider_config_key": "oci",
+     "expressions": {
+      "availability_domain": {
+       "references": [
+        "local.ad"
+       ]
+      },
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "create_vnic_details": [
+       {
+        "subnet_id": {
+         "references": [
+          "oci_core_subnet.app.id",
+          "oci_core_subnet.app"
+         ]
+        }
+       }
+      ],
+      "shape": {
+       "constant_value": "VM.Standard.A1.Flex"
+      },
+      "shape_config": [
+       {
+        "memory_in_gbs": {
+         "constant_value": 24
+        },
+        "ocpus": {
+         "constant_value": 4
+        }
+       }
+      ],
+      "source_details": [
+       {
+        "source_id": {
+         "references": [
+          "local.image"
+         ]
+        },
+        "source_type": {
+         "constant_value": "image"
+        }
+       }
+      ]
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_core_subnet.app",
+     "mode": "managed",
+     "type": "oci_core_subnet",
+     "name": "app",
+     "provider_config_key": "oci",
+     "expressions": {
+      "cidr_block": {
+       "constant_value": "10.0.1.0/24"
+      },
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "vcn_id": {
+       "references": [
+        "oci_core_vcn.main.id",
+        "oci_core_vcn.main"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_core_vcn.main",
+     "mode": "managed",
+     "type": "oci_core_vcn",
+     "name": "main",
+     "provider_config_key": "oci",
+     "expressions": {
+      "cidr_blocks": {
+       "constant_value": [
+        "10.0.0.0/16"
+       ]
+      },
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_core_volume.data",
+     "mode": "managed",
+     "type": "oci_core_volume",
+     "name": "data",
+     "provider_config_key": "oci",
+     "expressions": {
+      "availability_domain": {
+       "references": [
+        "local.ad"
+       ]
+      },
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "size_in_gbs": {
+       "constant_value": 500
+      },
+      "vpus_per_gb": {
+       "constant_value": 10
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_database_autonomous_database.orders",
+     "mode": "managed",
+     "type": "oci_database_autonomous_database",
+     "name": "orders",
+     "provider_config_key": "oci",
+     "expressions": {
+      "admin_password": "REDACTED",
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "compute_count": {
+       "constant_value": 2
+      },
+      "compute_model": {
+       "constant_value": "ECPU"
+      },
+      "data_storage_size_in_gb": {
+       "constant_value": 100
+      },
+      "db_name": {
+       "constant_value": "orders"
+      },
+      "db_workload": {
+       "constant_value": "OLTP"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_load_balancer_load_balancer.public",
+     "mode": "managed",
+     "type": "oci_load_balancer_load_balancer",
+     "name": "public",
+     "provider_config_key": "oci",
+     "expressions": {
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "display_name": {
+       "constant_value": "public"
+      },
+      "shape": {
+       "constant_value": "flexible"
+      },
+      "shape_details": [
+       {
+        "maximum_bandwidth_in_mbps": {
+         "constant_value": 200
+        },
+        "minimum_bandwidth_in_mbps": {
+         "constant_value": 50
+        }
+       }
+      ],
+      "subnet_ids": {
+       "references": [
+        "oci_core_subnet.app.id",
+        "oci_core_subnet.app"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "oci_objectstorage_bucket.backups",
+     "mode": "managed",
+     "type": "oci_objectstorage_bucket",
+     "name": "backups",
+     "provider_config_key": "oci",
+     "expressions": {
+      "compartment_id": {
+       "references": [
+        "local.compartment"
+       ]
+      },
+      "name": {
+       "constant_value": "backups"
+      },
+      "namespace": {
+       "constant_value": "fakenamespace"
+      }
+     },
+     "schema_version": 0
+    }
+   ]
+  }
+ },
+ "relevant_attributes": [
+  {
+   "resource": "oci_core_subnet.app",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "oci_containerengine_cluster.main",
+   "attribute": [
+    "id"
+   ]
+  },
+  {
+   "resource": "oci_core_vcn.main",
+   "attribute": [
+    "id"
+   ]
+  }
+ ],
+ "timestamp": "2026-12-19T00:13:58Z",
+ "applyable": true,
+ "complete": true,
+ "errored": false
+}
