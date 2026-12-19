@@ -197,6 +197,53 @@ class UsageTests(unittest.TestCase):
         self.assertGreater(addrs["outbound data transfer"]["monthly_delta"], 0)
 
 
+class AlwaysFreeTests(unittest.TestCase):
+    def arm(self, ocpus, mem):
+        return vm("VM.Standard.A1.Flex", ocpus, mem, "50")
+
+    def test_within_free_tier_costs_nothing(self):
+        p = plan(rc("oci_core_instance.a", "oci_core_instance", ["create"], None, self.arm(4, 24)))
+        rows, _, free = hisaab.analyse(p, P, free_tier=True)
+        self.assertAlmostEqual(hisaab.totals(rows), 0, places=6)
+        self.assertEqual(free.warnings(), [])
+
+    def test_going_over_warns_and_charges_only_the_excess(self):
+        p = plan(rc("oci_core_instance.web", "oci_core_instance", ["no-op"], self.arm(2, 12), self.arm(2, 12)),
+                 rc("oci_core_instance.api", "oci_core_instance", ["create"], None, self.arm(4, 24)))
+        rows, _, free = hisaab.analyse(p, P, free_tier=True)
+        over_ocpu = (6 * H - 3000) * 0.01
+        over_mem = (36 * H - 18000) * 0.0015
+        self.assertAlmostEqual(hisaab.totals(rows), over_ocpu + over_mem, places=6)
+        warnings = " ".join(free.warnings())
+        self.assertIn("Ampere A1 OCPU-hours", warnings)
+        self.assertIn("goes over", warnings)
+
+    def test_storage_and_load_balancer_allowance(self):
+        p = plan(rc("oci_core_volume.v", "oci_core_volume", ["create"], None, {"size_in_gbs": "150"}),
+                 rc("oci_load_balancer_load_balancer.lb", "oci_load_balancer_load_balancer", ["create"], None,
+                    {"shape": "flexible", "shape_details": [{"minimum_bandwidth_in_mbps": 10}]}))
+        rows, _, _ = hisaab.analyse(p, P, free_tier=True)
+        self.assertAlmostEqual(hisaab.totals(rows), 0, places=6)
+
+    def test_paid_shapes_unaffected(self):
+        p = plan(rc("oci_core_instance.e5", "oci_core_instance", ["create"], None,
+                    vm("VM.Standard.E5.Flex", 2, 16, "200")))
+        plain, _ = hisaab.analyse(p, P)
+        rows, _, _ = hisaab.analyse(p, P, free_tier=True)
+        # only the 200 GB boot volume is covered
+        covered = 200 * 0.0255 + 2000 * 0.0017
+        self.assertAlmostEqual(hisaab.totals(rows), hisaab.totals(plain) - covered, places=6)
+
+    def test_cli_free_tier(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = hisaab.main([os.path.join(SAMPLES, "always-free.json"), "--free-tier", "--format", "json"])
+        data = json.loads(out.getvalue())
+        self.assertEqual(code, 0)
+        self.assertEqual(len(data["always_free"]["warnings"]), 2)
+        self.assertAlmostEqual(data["monthly_delta"], 27.82)
+
+
 class PriceApiTests(unittest.TestCase):
     def test_parse_price_api_takes_list_price_above_free_tier(self):
         doc = {"items": [

@@ -74,6 +74,22 @@ Outbound data transfer applies OCI's free first 10 TB per month (North
 America, Europe, UK). Without a usage file these resources are listed as
 usage-based and left out of the total.
 
+### Always Free
+
+Many OCI users run on the Always Free tier. `--free-tier` subtracts the Always
+Free allowance (4 Ampere A1 OCPUs and 24 GB RAM, 200 GB block storage, one
+10 Mbps load balancer, 10 GB Object Storage) and **warns when a change pushes
+you over it**:
+
+```
+$ hisaab plan.json --free-tier
+...
+WARNING: this change goes over the Always Free Ampere A1 OCPU-hours: 4,464 needed, 3,000 free
+```
+
+Unchanged resources in the plan count towards the allowance too. The allowance
+is per tenancy, so hisaab assumes this plan is its only user.
+
 ### Prices
 
 `hisaab` ships with a dated snapshot of Oracle's public price list (USD). To use
@@ -89,7 +105,7 @@ Estimates use list (pay-as-you-go) prices for 744 hours a month, like Oracle's
 cost estimator. Discounts, Universal Credits, Support Rewards and the Always
 Free tier are not applied, so treat the number as the upper bound.
 
-## What it prices (v0.2)
+## What it prices (v0.3)
 
 | Resource | Priced on |
 |---|---|
@@ -133,7 +149,7 @@ summary, and blocks the PR if the monthly increase is above a limit.
 ## Roadmap
 
 - More OCI services (GPU and HPC shapes, Exadata, MySQL HeatWave, OpenSearch, data transfer)
-- Always Free and Universal Credits discount options
+- Universal Credits discount options
 - More clouds, with the same private, plan-only approach
 
 Issues and pull requests are welcome, especially from teams running OCI in production.
