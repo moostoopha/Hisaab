@@ -22,7 +22,7 @@ import re
 import sys
 import urllib.request
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 HOURS_PER_MONTH = 744          # Oracle's own cost estimator uses 744 hours/month
 PRICE_API = "https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode={cc}"
@@ -62,7 +62,12 @@ SNAPSHOT_USD = {
     "B111584": 0.12,                        # database storage
     # Network
     "B95403": 2.75,                         # Network Firewall instance, per hour
+    "B88327": 0.0085,                       # Outbound data transfer NA/EU/UK, per GB above 10 TB free
+    # Object Storage
+    "B91628": 0.0255,                       # Standard storage, per GB per month
+    "B91627": 0.0034,                       # Requests, per 10,000 requests
 }
+FREE_EGRESS_GB = 10240                      # first 10 TB/month outbound is free (NA/EU/UK)
 
 # shape family -> (OCPU part, memory part)
 SHAPE_PARTS = {
@@ -98,7 +103,6 @@ FREE_TYPES = {
 }
 
 USAGE_BASED_TYPES = {
-    "oci_objectstorage_bucket": "storage is charged per GB stored and per request",
     "oci_functions_function": "charged per invocation and GB-second",
     "oci_apigateway_gateway": "charged per million API calls",
     "oci_streaming_stream": "charged per GB put/get and storage",
@@ -171,6 +175,20 @@ class Estimate:
         self.monthly += monthly
 
 
+def num(value):
+    """Numbers in OCI plans are often strings ("50"); return a float or None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return None
+    return None
+
+
 def _first(block):
     """Terraform JSON renders nested blocks as lists of one dict."""
     if isinstance(block, list):
@@ -211,7 +229,7 @@ def price_shape(est, prices, shape, ocpus, memory, label, count=1):
         # OCI default for flex shapes is 16 GB per OCPU (A1: 6 GB per OCPU)
         memory = ocpus * (6 if fam == "A1" else 16)
     cpu_part, mem_part = SHAPE_PARTS[fam]
-    n = f"{count} x " if count != 1 else ""
+    n = f"{count:g} x " if count != 1 else ""
     est.add(f"{label}{n}{shape} {ocpus:g} OCPU",
             count * ocpus * prices.get(cpu_part) * HOURS_PER_MONTH)
     est.add(f"{label}{n}{shape} {memory:g} GB RAM",
@@ -229,20 +247,20 @@ def price_block_volume(est, prices, size_gb, vpus, label):
 def estimate_instance(attrs, prices):
     est = Estimate()
     cfg = _first(attrs.get("shape_config"))
-    price_shape(est, prices, attrs.get("shape"), cfg.get("ocpus"), cfg.get("memory_in_gbs"), "")
+    price_shape(est, prices, attrs.get("shape"), num(cfg.get("ocpus")), num(cfg.get("memory_in_gbs")), "")
     src = _first(attrs.get("source_details"))
     if est.priced:
-        size = src.get("boot_volume_size_in_gbs") or 50   # OCI default boot volume
-        price_block_volume(est, prices, float(size), src.get("boot_volume_vpus_per_gb"), "boot: ")
+        size = num(src.get("boot_volume_size_in_gbs")) or 50   # OCI default boot volume
+        price_block_volume(est, prices, size, num(src.get("boot_volume_vpus_per_gb")), "boot: ")
     return est
 
 
 def estimate_volume(attrs, prices):
     est = Estimate()
-    size = attrs.get("size_in_gbs")
+    size = num(attrs.get("size_in_gbs"))
     if size is None:
         return Estimate(note="size_in_gbs unknown until apply", priced=False)
-    price_block_volume(est, prices, float(size), attrs.get("vpus_per_gb"), "")
+    price_block_volume(est, prices, size, num(attrs.get("vpus_per_gb")), "")
     return est
 
 
@@ -256,7 +274,7 @@ def estimate_load_balancer(attrs, prices):
     if shape != "flexible":
         return Estimate(note=f"legacy fixed LB shape {shape!r}: switch to 'flexible'", priced=False)
     details = _first(attrs.get("shape_details"))
-    mbps = details.get("minimum_bandwidth_in_mbps") or 10
+    mbps = num(details.get("minimum_bandwidth_in_mbps")) or 10
     est.add("flexible load balancer (base)", prices.get("B93030") * HOURS_PER_MONTH)
     est.add(f"{mbps:g} Mbps minimum bandwidth", mbps * prices.get("B93031") * HOURS_PER_MONTH)
     return est
@@ -267,7 +285,7 @@ def estimate_autonomous_db(attrs, prices):
         return Estimate(note="Always Free autonomous database")
     if attrs.get("compute_model") not in (None, "ECPU"):
         return Estimate(note=f"compute_model {attrs.get('compute_model')} not priced yet", priced=False)
-    count = attrs.get("compute_count")
+    count = num(attrs.get("compute_count"))
     if count is None:
         return Estimate(note="set compute_count so hisaab can price it", priced=False)
     byol = attrs.get("license_model") == "BRING_YOUR_OWN_LICENSE"
@@ -276,9 +294,9 @@ def estimate_autonomous_db(attrs, prices):
             (True, False): "B95701", (True, True): "B95703"}[(dw, byol)]
     est = Estimate()
     est.add(f"{count:g} ECPU{' (BYOL)' if byol else ''}", count * prices.get(part) * HOURS_PER_MONTH)
-    gb = attrs.get("data_storage_size_in_gb")
-    if gb is None and attrs.get("data_storage_size_in_tbs") is not None:
-        gb = attrs["data_storage_size_in_tbs"] * 1024
+    gb = num(attrs.get("data_storage_size_in_gb"))
+    if gb is None and num(attrs.get("data_storage_size_in_tbs")) is not None:
+        gb = num(attrs["data_storage_size_in_tbs"]) * 1024
     if gb:
         est.add(f"{gb:g} GB database storage", gb * prices.get("B95706"))
     return est
@@ -287,7 +305,7 @@ def estimate_autonomous_db(attrs, prices):
 def estimate_db_system(attrs, prices):
     """Base Database Service VM DB system (ECPU-based flex shapes)."""
     est = Estimate()
-    ecpus = attrs.get("compute_count") or attrs.get("cpu_core_count")
+    ecpus = num(attrs.get("compute_count")) or num(attrs.get("cpu_core_count"))
     if not ecpus:
         return Estimate(note="set compute_count so hisaab can price it", priced=False)
     edition = attrs.get("database_edition")
@@ -297,7 +315,7 @@ def estimate_db_system(attrs, prices):
         return Estimate(note=f"database_edition {edition!r} not priced yet", priced=False)
     est.add(f"{ecpus:g} ECPU compute infrastructure", ecpus * prices.get("B112724") * HOURS_PER_MONTH)
     est.add(f"{ecpus:g} ECPU {edition or 'BYOL'}", ecpus * prices.get(part) * HOURS_PER_MONTH)
-    gb = attrs.get("data_storage_size_in_gb")
+    gb = num(attrs.get("data_storage_size_in_gb"))
     if gb:
         est.add(f"{gb:g} GB database storage", gb * prices.get("B111584"))
     return est
@@ -314,16 +332,16 @@ def estimate_oke_cluster(attrs, prices):
 def estimate_node_pool(attrs, prices):
     est = Estimate()
     details = _first(attrs.get("node_config_details"))
-    size = details.get("size")
+    size = num(details.get("size"))
     if size is None:
         return Estimate(note="node_config_details.size unknown (autoscaled?)", priced=False)
     cfg = _first(attrs.get("node_shape_config"))
-    price_shape(est, prices, attrs.get("node_shape"), cfg.get("ocpus"),
-                cfg.get("memory_in_gbs"), "nodes: ", count=size)
+    price_shape(est, prices, attrs.get("node_shape"), num(cfg.get("ocpus")),
+                num(cfg.get("memory_in_gbs")), "nodes: ", count=size)
     if est.priced:
         src = _first(attrs.get("node_source_details"))
-        boot = src.get("boot_volume_size_in_gbs") or 50
-        price_block_volume(est, prices, float(boot) * size, None, f"{size} boot volumes: ")
+        boot = num(src.get("boot_volume_size_in_gbs")) or 50
+        price_block_volume(est, prices, boot * size, None, f"{size:g} boot volumes: ")
     return est
 
 
@@ -333,8 +351,33 @@ def estimate_network_firewall(attrs, prices):
     return est
 
 
-def estimate_file_system(attrs, prices):
-    return Estimate(note="File Storage is charged per GB stored (0.30/GB-month list)", priced=False)
+def estimate_file_system(attrs, prices, usage=None):
+    gb = num((usage or {}).get("storage_gb"))
+    if gb is None:
+        return Estimate(note="usage-based: add storage_gb in a --usage file", priced=False)
+    est = Estimate()
+    est.add(f"{gb:g} GB file storage (from usage file)", gb * prices.get("B89057"))
+    return est
+
+
+def estimate_bucket(attrs, prices, usage=None):
+    usage = usage or {}
+    gb, req = num(usage.get("storage_gb")), num(usage.get("requests_10k"))
+    if gb is None and req is None:
+        return Estimate(note="usage-based: add storage_gb / requests_10k in a --usage file",
+                        priced=False)
+    est = Estimate()
+    if gb:
+        est.add(f"{gb:g} GB standard storage (from usage file)", gb * prices.get("B91628"))
+    if req:
+        est.add(f"{req:g} x 10k requests (from usage file)", req * prices.get("B91627"))
+    return est
+
+
+USAGE_ESTIMATORS = {
+    "oci_objectstorage_bucket": estimate_bucket,
+    "oci_file_storage_file_system": estimate_file_system,
+}
 
 
 ESTIMATORS = {
@@ -348,13 +391,14 @@ ESTIMATORS = {
     "oci_containerengine_cluster": estimate_oke_cluster,
     "oci_containerengine_node_pool": estimate_node_pool,
     "oci_network_firewall_network_firewall": estimate_network_firewall,
-    "oci_file_storage_file_system": estimate_file_system,
 }
 
 
-def estimate(rtype, attrs, prices):
+def estimate(rtype, attrs, prices, usage=None):
     if not attrs:
         return Estimate()
+    if rtype in USAGE_ESTIMATORS:
+        return USAGE_ESTIMATORS[rtype](attrs, prices, usage)
     if rtype in ESTIMATORS:
         try:
             return ESTIMATORS[rtype](attrs, prices)
@@ -404,9 +448,30 @@ def _action(actions):
     return None
 
 
-def analyse(plan, prices):
+def load_usage(path):
+    """Usage file: {"resources": {address: {...}}, "outbound_data_transfer_gb": N}."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError("usage file must be a JSON object")
+    return data
+
+
+def egress_row(usage, prices):
+    gb = num((usage or {}).get("outbound_data_transfer_gb"))
+    if gb is None:
+        return None
+    est = Estimate()
+    billable = max(0.0, gb - FREE_EGRESS_GB)
+    est.add(f"{gb:g} GB outbound ({FREE_EGRESS_GB:g} GB free, {billable:g} GB billable)",
+            billable * prices.get("B88327"))
+    return Row("outbound data transfer", "usage", "usage", None, est)
+
+
+def analyse(plan, prices, usage=None):
     if not isinstance(plan, dict) or ("resource_changes" not in plan and "format_version" not in plan):
         raise ValueError("not a Terraform plan JSON (use `terraform show -json <planfile>`)")
+    per_resource = (usage or {}).get("resources") or {}
     rows, skipped = [], []
     for rc in plan.get("resource_changes") or []:
         if rc.get("mode") == "data":
@@ -416,13 +481,17 @@ def analyse(plan, prices):
         if not action:
             continue
         rtype = rc.get("type", "")
-        before = estimate(rtype, change.get("before"), prices) if action != "create" else None
-        after = estimate(rtype, change.get("after"), prices) if action != "delete" else None
+        use = per_resource.get(rc["address"])
+        before = estimate(rtype, change.get("before"), prices, use) if action != "create" else None
+        after = estimate(rtype, change.get("after"), prices, use) if action != "delete" else None
         if (before is None and action != "create") or (after is None and action != "delete"):
             if rtype.startswith("oci_"):
                 skipped.append(rc["address"])
             continue
         rows.append(Row(rc["address"], rtype, action, before, after))
+    egress = egress_row(usage, prices)
+    if egress:
+        rows.append(egress)
     return rows, skipped
 
 
@@ -500,6 +569,8 @@ def main(argv=None):
     parser.add_argument("--format", choices=sorted(RENDERERS), default="text")
     parser.add_argument("--currency", default="USD",
                         help="price currency (non-USD needs --refresh-prices first)")
+    parser.add_argument("--usage", metavar="FILE",
+                        help="JSON usage file for usage-based costs (storage GB, requests, egress)")
     parser.add_argument("--fail-over", type=float, metavar="AMOUNT",
                         help="exit 1 if the monthly bill grows by more than AMOUNT")
     parser.add_argument("--refresh-prices", action="store_true",
@@ -526,7 +597,8 @@ def main(argv=None):
         else:
             with open(args.plan, encoding="utf-8") as fh:
                 plan = json.load(fh)
-        rows, skipped = analyse(plan, prices)
+        usage = load_usage(args.usage) if args.usage else None
+        rows, skipped = analyse(plan, prices, usage)
     except (OSError, ValueError) as exc:
         print(f"hisaab: ERROR - {exc}", file=sys.stderr)
         return 2

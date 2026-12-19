@@ -50,6 +50,30 @@ hisaab plan.json --format json           # machines
 hisaab plan.json --fail-over 500         # exit 1 if the bill grows by > 500/month
 ```
 
+### Usage-based costs
+
+Some costs depend on how much you use, not on the plan: Object Storage,
+File Storage and outbound data transfer. Put your expected numbers in a small
+JSON file and pass it with `--usage`:
+
+```json
+{
+  "resources": {
+    "oci_objectstorage_bucket.backups": {"storage_gb": 2000, "requests_10k": 30},
+    "oci_file_storage_file_system.shared": {"storage_gb": 500}
+  },
+  "outbound_data_transfer_gb": 15000
+}
+```
+
+```bash
+hisaab plan.json --usage usage.json
+```
+
+Outbound data transfer applies OCI's free first 10 TB per month (North
+America, Europe, UK). Without a usage file these resources are listed as
+usage-based and left out of the total.
+
 ### Prices
 
 `hisaab` ships with a dated snapshot of Oracle's public price list (USD). To use
@@ -65,7 +89,7 @@ Estimates use list (pay-as-you-go) prices for 744 hours a month, like Oracle's
 cost estimator. Discounts, Universal Credits, Support Rewards and the Always
 Free tier are not applied, so treat the number as the upper bound.
 
-## What it prices (v0.1)
+## What it prices (v0.2)
 
 | Resource | Priced on |
 |---|---|
@@ -78,7 +102,9 @@ Free tier are not applied, so treat the number as the upper bound.
 | `oci_containerengine_node_pool` | node count x shape + boot volumes |
 | `oci_network_firewall_network_firewall` | instance hours |
 | VCN, subnets, gateways, NSGs, IAM, network load balancers, … | no charge |
-| Object Storage, Functions, API Gateway, Streaming, Logging, File Storage | flagged as usage-based |
+| `oci_objectstorage_bucket`, `oci_file_storage_file_system` | from the usage file (GB stored, requests) |
+| Outbound data transfer | from the usage file, after the free 10 TB |
+| Functions, API Gateway, Streaming, Logging | flagged as usage-based |
 
 Any other `oci_*` resource is listed under "Not priced yet", so nothing is
 silently ignored.
@@ -92,7 +118,6 @@ summary, and blocks the PR if the monthly increase is above a limit.
 ## Roadmap
 
 - More OCI services (GPU and HPC shapes, Exadata, MySQL HeatWave, OpenSearch, data transfer)
-- Usage file for usage-based services (Object Storage GB, egress TB)
 - Always Free and Universal Credits discount options
 - More clouds, with the same private, plan-only approach
 
@@ -102,7 +127,7 @@ Issues and pull requests are welcome, especially from teams running OCI in produ
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 hisaab.py samples/oci-plan.json
+python3 hisaab.py samples/oci-plan.json --usage samples/usage.json
 ```
 
 ## Disclaimer

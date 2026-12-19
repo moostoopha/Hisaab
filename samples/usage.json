@@ -1,0 +1,9 @@
+{
+  "resources": {
+    "oci_objectstorage_bucket.backups": {
+      "storage_gb": 2000,
+      "requests_10k": 30
+    }
+  },
+  "outbound_data_transfer_gb": 15000
+}

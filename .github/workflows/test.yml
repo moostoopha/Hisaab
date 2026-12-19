@@ -12,5 +12,5 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m unittest discover -s tests -v
-      - run: python hisaab.py samples/oci-plan.json
+      - run: python hisaab.py samples/oci-plan.json --usage samples/usage.json
       - run: python hisaab.py samples/free-only.json --fail-over 0

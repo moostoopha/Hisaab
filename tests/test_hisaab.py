@@ -138,6 +138,57 @@ class PlanTests(unittest.TestCase):
             hisaab.analyse({"foo": 1}, P)
 
 
+class StringNumberTests(unittest.TestCase):
+    """The OCI provider renders many numbers as strings in plan JSON."""
+
+    def test_num(self):
+        self.assertEqual(hisaab.num("50"), 50.0)
+        self.assertEqual(hisaab.num(2), 2.0)
+        self.assertIsNone(hisaab.num("abc"))
+        self.assertIsNone(hisaab.num(True))
+        self.assertIsNone(hisaab.num(None))
+
+    def test_string_sizes_priced_same_as_numbers(self):
+        as_str = hisaab.estimate("oci_core_volume", {"size_in_gbs": "100", "vpus_per_gb": "20"}, P)
+        as_num = hisaab.estimate("oci_core_volume", {"size_in_gbs": 100, "vpus_per_gb": 20}, P)
+        self.assertAlmostEqual(as_str.monthly, as_num.monthly)
+        inst = hisaab.estimate("oci_core_instance", vm("VM.Standard.E4.Flex", "2", "16", "100", "20"), P)
+        self.assertIn("2 OCPU", inst.lines[0][0])
+        self.assertIn("100 GB x 20 VPU", inst.lines[3][0])
+
+
+class UsageTests(unittest.TestCase):
+    def test_bucket_with_and_without_usage(self):
+        p = plan(rc("oci_objectstorage_bucket.b", "oci_objectstorage_bucket", ["create"], None, {"n": 1}))
+        rows, _ = hisaab.analyse(p, P)
+        self.assertFalse(rows[0].priced)
+        usage = {"resources": {"oci_objectstorage_bucket.b": {"storage_gb": 1000, "requests_10k": 10}}}
+        rows, _ = hisaab.analyse(p, P, usage)
+        self.assertTrue(rows[0].priced)
+        self.assertAlmostEqual(rows[0].delta, 1000 * 0.0255 + 10 * 0.0034)
+
+    def test_file_storage_usage(self):
+        est = hisaab.estimate("oci_file_storage_file_system", {"n": 1}, P, {"storage_gb": 100})
+        self.assertAlmostEqual(est.monthly, 30.0)
+
+    def test_egress_free_allowance(self):
+        rows, _ = hisaab.analyse(plan(), P, {"outbound_data_transfer_gb": 5000})
+        self.assertEqual(rows[0].delta, 0)
+        rows, _ = hisaab.analyse(plan(), P, {"outbound_data_transfer_gb": 20240})
+        self.assertAlmostEqual(rows[0].delta, 10000 * 0.0085)
+
+    def test_cli_usage_flag(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = hisaab.main([os.path.join(SAMPLES, "oci-plan.json"),
+                                "--usage", os.path.join(SAMPLES, "usage.json"), "--format", "json"])
+        data = json.loads(out.getvalue())
+        self.assertEqual(code, 0)
+        addrs = {r["address"]: r for r in data["resources"]}
+        self.assertTrue(addrs["oci_objectstorage_bucket.backups"]["priced"])
+        self.assertGreater(addrs["outbound data transfer"]["monthly_delta"], 0)
+
+
 class PriceApiTests(unittest.TestCase):
     def test_parse_price_api_takes_list_price_above_free_tier(self):
         doc = {"items": [
