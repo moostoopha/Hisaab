@@ -84,6 +84,14 @@ class ResourceTests(unittest.TestCase):
         byol = dict(base, license_model="BRING_YOUR_OWN_LICENSE")
         self.assertAlmostEqual(hisaab.estimate("oci_database_autonomous_database", byol, P).monthly,
                                2 * 0.0807 * H)
+        lh = dict(base, db_workload="LH")
+        self.assertAlmostEqual(hisaab.estimate("oci_database_autonomous_database", lh, P).monthly,
+                               2 * 0.336 * H)
+        vec = dict(base, db_workload="VEC")
+        self.assertAlmostEqual(hisaab.estimate("oci_database_autonomous_database", vec, P).monthly,
+                               2 * 0.0807 * H)
+        ajd = hisaab.estimate("oci_database_autonomous_database", dict(base, db_workload="AJD"), P)
+        self.assertFalse(ajd.priced)
         free = hisaab.estimate("oci_database_autonomous_database", {"is_free_tier": True}, P)
         self.assertEqual((free.monthly, free.priced), (0, True))
 

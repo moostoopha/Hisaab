@@ -56,6 +56,7 @@ SNAPSHOT_USD = {
     "B95702": 0.336, "B95704": 0.0807,      # Transaction Processing ECPU / BYOL
     "B95701": 0.336, "B95703": 0.0807,      # Lakehouse (DW) ECPU / BYOL
     "B95706": 0.1953,                       # Transaction Processing storage
+    "B113049": 0.0807,                      # Autonomous AI Vector Database ECPU
     # Base Database Service (ECPU per hour, storage per GB per month)
     "B112724": 0.0251,                      # compute infrastructure
     "B112725": 0.0538, "B112726": 0.1075, "B112727": 0.2218, "B112728": 0.0484,
@@ -289,9 +290,12 @@ def estimate_autonomous_db(attrs, prices):
     if count is None:
         return Estimate(note="set compute_count so hisaab can price it", priced=False)
     byol = attrs.get("license_model") == "BRING_YOUR_OWN_LICENSE"
-    dw = attrs.get("db_workload") in ("DW", "LH")
-    part = {(False, False): "B95702", (False, True): "B95704",
-            (True, False): "B95701", (True, True): "B95703"}[(dw, byol)]
+    workload = attrs.get("db_workload") or "OLTP"
+    parts = {"OLTP": ("B95702", "B95704"), "DW": ("B95701", "B95703"),
+             "LH": ("B95701", "B95703"), "VEC": ("B113049", "B113049")}
+    if workload not in parts:
+        return Estimate(note=f"db_workload {workload} has its own price; not priced yet", priced=False)
+    part = parts[workload][1 if byol else 0]
     est = Estimate()
     est.add(f"{count:g} ECPU{' (BYOL)' if byol else ''}", count * prices.get(part) * HOURS_PER_MONTH)
     gb = num(attrs.get("data_storage_size_in_gb"))
