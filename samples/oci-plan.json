@@ -61,8 +61,8 @@
           ],
           "source_details": [
             {
-              "boot_volume_size_in_gbs": 100,
-              "boot_volume_vpus_per_gb": 20
+              "boot_volume_size_in_gbs": "100",
+              "boot_volume_vpus_per_gb": "20"
             }
           ]
         }
@@ -79,8 +79,8 @@
         ],
         "before": null,
         "after": {
-          "size_in_gbs": 1024,
-          "vpus_per_gb": 20
+          "size_in_gbs": "1024",
+          "vpus_per_gb": "20"
         }
       }
     },

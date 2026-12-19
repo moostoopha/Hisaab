@@ -1,0 +1,4 @@
+fake_key.pem
+.terraform/
+.terraform.lock.hcl
+tfplan
