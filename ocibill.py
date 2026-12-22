@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""hisaab: know your cloud bill before you deploy.
+"""ocibill: know your cloud bill before you deploy.
 
 Reads a Terraform plan (`terraform show -json`) and estimates how much each
 change adds to or removes from your monthly bill. First provider: Oracle Cloud
 Infrastructure (OCI), the cloud the popular estimators don't cover yet.
 
-Nothing leaves your machine: hisaab only reads the plan file and a price list.
+Nothing leaves your machine: ocibill only reads the plan file and a price list.
 The bundled price list is a snapshot of Oracle's public price API; refresh it
-with `hisaab --refresh-prices` (needs internet access to apexapps.oracle.com).
+with `ocibill --refresh-prices` (needs internet access to apexapps.oracle.com).
 
 Usage:
     terraform show -json tfplan > plan.json
-    hisaab plan.json                          # table, exit 0
-    hisaab plan.json --format markdown        # for a PR comment
-    hisaab plan.json --fail-over 100          # exit 1 if the bill grows > 100/month
+    ocibill plan.json                          # table, exit 0
+    ocibill plan.json --format markdown        # for a PR comment
+    ocibill plan.json --fail-over 100          # exit 1 if the bill grows > 100/month
 """
 import argparse
 import json
@@ -26,7 +26,7 @@ __version__ = "0.3.0"
 
 HOURS_PER_MONTH = 744          # Oracle's own cost estimator uses 744 hours/month
 PRICE_API = "https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode={cc}"
-CACHE_PATH = os.path.join(os.path.expanduser("~"), ".cache", "hisaab", "oci-prices-{cc}.json")
+CACHE_PATH = os.path.join(os.path.expanduser("~"), ".cache", "ocibill", "oci-prices-{cc}.json")
 
 # Snapshot of Oracle's public price list (pay-as-you-go list price, USD, above
 # any free tier). Source: Oracle price API, retrieved 2026-12-18.
@@ -141,7 +141,7 @@ def load_prices(currency="USD"):
             data = json.load(fh)
         return Prices(data["prices"], f"Oracle price API ({currency}), fetched {data['fetched']}")
     if currency != "USD":
-        raise ValueError(f"no {currency} prices cached; run `hisaab --refresh-prices --currency {currency}`")
+        raise ValueError(f"no {currency} prices cached; run `ocibill --refresh-prices --currency {currency}`")
     return Prices(dict(SNAPSHOT_USD), f"bundled snapshot of Oracle's price list (USD, {SNAPSHOT_DATE})")
 
 
@@ -233,13 +233,13 @@ def price_shape(est, prices, shape, ocpus, memory, label, count=1):
     fam = shape_family(shape)
     if fam not in SHAPE_PARTS:
         est.priced = False
-        est.note = f"shape {shape!r} is not in hisaab's price map yet"
+        est.note = f"shape {shape!r} is not in ocibill's price map yet"
         return
     if ocpus is None:
         ocpus = _bm_fixed_size(shape)
     if ocpus is None:
         est.priced = False
-        est.note = f"{shape}: set shape_config.ocpus so hisaab can price it"
+        est.note = f"{shape}: set shape_config.ocpus so ocibill can price it"
         return
     if memory is None:
         # OCI default for flex shapes is 16 GB per OCPU (A1: 6 GB per OCPU)
@@ -308,7 +308,7 @@ def estimate_autonomous_db(attrs, prices):
         return Estimate(note=f"compute_model {attrs.get('compute_model')} not priced yet", priced=False)
     count = num(attrs.get("compute_count"))
     if count is None:
-        return Estimate(note="set compute_count so hisaab can price it", priced=False)
+        return Estimate(note="set compute_count so ocibill can price it", priced=False)
     byol = attrs.get("license_model") == "BRING_YOUR_OWN_LICENSE"
     workload = attrs.get("db_workload") or "OLTP"
     parts = {"OLTP": ("B95702", "B95704"), "DW": ("B95701", "B95703"),
@@ -332,7 +332,7 @@ def estimate_db_system(attrs, prices):
     est = Estimate()
     ecpus = num(attrs.get("compute_count")) or num(attrs.get("cpu_core_count"))
     if not ecpus:
-        return Estimate(note="set compute_count so hisaab can price it", priced=False)
+        return Estimate(note="set compute_count so ocibill can price it", priced=False)
     edition = attrs.get("database_edition")
     part = ("B112728" if attrs.get("license_model") == "BRING_YOUR_OWN_LICENSE"
             else BASEDB_EDITION_PARTS.get(edition))
@@ -434,7 +434,7 @@ def estimate(rtype, attrs, prices, usage=None):
         return Estimate(note="no charge")
     if rtype in USAGE_BASED_TYPES:
         return Estimate(note=f"usage-based: {USAGE_BASED_TYPES[rtype]}", priced=False)
-    return None   # not an OCI resource hisaab knows about
+    return None   # not an OCI resource ocibill knows about
 
 
 # --- plan driver -------------------------------------------------------------
@@ -597,7 +597,7 @@ def _price_note(free):
 
 
 def render_text(rows, skipped, prices, cc="USD", free=None):
-    lines = [f"hisaab: monthly cost change {money(totals(rows), cc)} "
+    lines = [f"ocibill: monthly cost change {money(totals(rows), cc)} "
              f"({len(rows)} resource(s) analysed)", ""]
     if rows:
         w = max(len(r.address) for r in rows)
@@ -622,7 +622,7 @@ def render_text(rows, skipped, prices, cc="USD", free=None):
 def render_markdown(rows, skipped, prices, cc="USD", free=None):
     total = totals(rows)
     icon = "📈" if total > 0.005 else ("📉" if total < -0.005 else "➖")
-    lines = [f"### {icon} hisaab: {money(total, cc)} per month", "",
+    lines = [f"### {icon} ocibill: {money(total, cc)} per month", "",
              "| Change | Resource | Monthly before | Monthly after | Difference |",
              "|---|---|---:|---:|---:|"]
     for r in sorted(rows, key=lambda r: -abs(r.delta)):
@@ -636,13 +636,13 @@ def render_markdown(rows, skipped, prices, cc="USD", free=None):
         lines += [""] + [f"> ⚠️ {w}" for w in free.warnings()] + ["", FREE_NOTE]
     lines += ["", f"<sub>Prices: {prices.source}. List prices, {HOURS_PER_MONTH} h/month, "
               f"{_price_note(free)}. Generated by "
-              "[hisaab](https://github.com/moostoopha/hisaab).</sub>"]
+              "[ocibill](https://github.com/moostoopha/ocibill).</sub>"]
     return "\n".join(lines)
 
 
 def render_json(rows, skipped, prices, cc="USD", free=None):
     return json.dumps({
-        "tool": "hisaab", "version": __version__, "currency": cc,
+        "tool": "ocibill", "version": __version__, "currency": cc,
         "monthly_delta": round(totals(rows), 2), "price_source": prices.source,
         "resources": [{
             "address": r.address, "type": r.type, "action": r.action,
@@ -660,7 +660,7 @@ RENDERERS = {"text": render_text, "markdown": render_markdown, "json": render_js
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        prog="hisaab", description="Know your cloud bill before you deploy: monthly cost "
+        prog="ocibill", description="Know your cloud bill before you deploy: monthly cost "
         "impact of a Terraform plan (terraform show -json). Starts with Oracle Cloud (OCI).")
     parser.add_argument("plan", nargs="?", help="path to plan JSON, or - for stdin")
     parser.add_argument("--format", choices=sorted(RENDERERS), default="text")
@@ -674,16 +674,16 @@ def main(argv=None):
                         help="exit 1 if the monthly bill grows by more than AMOUNT")
     parser.add_argument("--refresh-prices", action="store_true",
                         help="download Oracle's current public price list into the local cache")
-    parser.add_argument("--version", action="version", version=f"hisaab {__version__}")
+    parser.add_argument("--version", action="version", version=f"ocibill {__version__}")
     args = parser.parse_args(argv)
 
     if args.refresh_prices:
         try:
             path, n = refresh_prices(args.currency)
         except OSError as exc:
-            print(f"hisaab: ERROR - could not download prices: {exc}", file=sys.stderr)
+            print(f"ocibill: ERROR - could not download prices: {exc}", file=sys.stderr)
             return 2
-        print(f"hisaab: cached {n} {args.currency} prices in {path}")
+        print(f"ocibill: cached {n} {args.currency} prices in {path}")
         if not args.plan:
             return 0
     if not args.plan:
@@ -701,12 +701,12 @@ def main(argv=None):
         rows, skipped = result[0], result[1]
         free = result[2] if args.free_tier else None
     except (OSError, ValueError) as exc:
-        print(f"hisaab: ERROR - {exc}", file=sys.stderr)
+        print(f"ocibill: ERROR - {exc}", file=sys.stderr)
         return 2
 
     print(RENDERERS[args.format](rows, skipped, prices, args.currency, free))
     if args.fail_over is not None and totals(rows) > args.fail_over:
-        print(f"hisaab: monthly increase is over the limit of {args.fail_over:g} {args.currency}",
+        print(f"ocibill: monthly increase is over the limit of {args.fail_over:g} {args.currency}",
               file=sys.stderr)
         return 1
     return 0

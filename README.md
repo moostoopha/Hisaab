@@ -1,18 +1,17 @@
-# hisaab
+# ocibill
 
 **Know your cloud bill before you deploy.**
 Terraform cost estimates for pull requests, starting with **Oracle Cloud (OCI)**.
 
-> *hisaab* (حساب): the account, the reckoning, from the Arabic root that also
-> gives *muhasib* (accountant) and *muhasaba* (accountability).
+> *ocibill*: your OCI bill, read from the Terraform plan before you deploy.
 
 Popular Terraform cost tools cover AWS, Azure and Google Cloud, but not OCI.
-OCI teams find out what a change costs when the invoice arrives. `hisaab`
+OCI teams find out what a change costs when the invoice arrives. `ocibill`
 reads your Terraform plan and tells you, before you merge, how much each change
 adds to or removes from the monthly bill.
 
 ```
-hisaab: monthly cost change +1,677.50 USD (10 resource(s) analysed)
+ocibill: monthly cost change +1,677.50 USD (10 resource(s) analysed)
 
   CREATE  oci_database_autonomous_database.orders     +1,199.92 USD
                                                      4 ECPU: 999.94
@@ -27,7 +26,7 @@ hisaab: monthly cost change +1,677.50 USD (10 resource(s) analysed)
   ...
 ```
 
-## Why hisaab
+## Why ocibill
 
 - **Private by design.** It runs in your own CI and reads only the plan file.
   No cloud credentials, no API key, no data sent anywhere. Prices come from
@@ -39,15 +38,15 @@ hisaab: monthly cost change +1,677.50 USD (10 resource(s) analysed)
 ## Quick start
 
 ```bash
-pip install "git+https://github.com/moostoopha/hisaab.git"
+pip install "git+https://github.com/moostoopha/ocibill.git"
 
 terraform plan -out=tfplan
 terraform show -json tfplan > plan.json
 
-hisaab plan.json                         # readable table
-hisaab plan.json --format markdown       # PR comment
-hisaab plan.json --format json           # machines
-hisaab plan.json --fail-over 500         # exit 1 if the bill grows by > 500/month
+ocibill plan.json                         # readable table
+ocibill plan.json --format markdown       # PR comment
+ocibill plan.json --format json           # machines
+ocibill plan.json --fail-over 500         # exit 1 if the bill grows by > 500/month
 ```
 
 ### Usage-based costs
@@ -67,7 +66,7 @@ JSON file and pass it with `--usage`:
 ```
 
 ```bash
-hisaab plan.json --usage usage.json
+ocibill plan.json --usage usage.json
 ```
 
 Outbound data transfer applies OCI's free first 10 TB per month (North
@@ -82,23 +81,23 @@ Free allowance (4 Ampere A1 OCPUs and 24 GB RAM, 200 GB block storage, one
 you over it**:
 
 ```
-$ hisaab plan.json --free-tier
+$ ocibill plan.json --free-tier
 ...
 WARNING: this change goes over the Always Free Ampere A1 OCPU-hours: 4,464 needed, 3,000 free
 ```
 
 Unchanged resources in the plan count towards the allowance too. The allowance
-is per tenancy, so hisaab assumes this plan is its only user.
+is per tenancy, so ocibill assumes this plan is its only user.
 
 ### Prices
 
-`hisaab` ships with a dated snapshot of Oracle's public price list (USD). To use
+`ocibill` ships with a dated snapshot of Oracle's public price list (USD). To use
 today's prices, or another currency, refresh the local cache (needs access to
 `apexapps.oracle.com`):
 
 ```bash
-hisaab --refresh-prices                 # USD
-hisaab --refresh-prices --currency EUR  # then: hisaab plan.json --currency EUR
+ocibill --refresh-prices                 # USD
+ocibill --refresh-prices --currency EUR  # then: ocibill plan.json --currency EUR
 ```
 
 Estimates use list (pay-as-you-go) prices for 744 hours a month, like Oracle's
@@ -137,12 +136,12 @@ suite. Planning new resources needs no OCI account, so you can try it yourself:
 cd examples/oci-demo
 openssl genrsa -out fake_key.pem 2048     # throwaway key, no API calls are made
 terraform init && terraform plan -refresh=false -out=tfplan
-terraform show -json tfplan | hisaab -
+terraform show -json tfplan | ocibill -
 ```
 
 ## CI
 
-[`examples/github-actions/hisaab-pr-comment.yml`](examples/github-actions/hisaab-pr-comment.yml)
+[`examples/github-actions/ocibill-pr-comment.yml`](examples/github-actions/ocibill-pr-comment.yml)
 runs `terraform plan`, posts the cost change as a sticky PR comment and job
 summary, and blocks the PR if the monthly increase is above a limit.
 
@@ -158,7 +157,7 @@ Issues and pull requests are welcome, especially from teams running OCI in produ
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 hisaab.py samples/oci-plan.json --usage samples/usage.json
+python3 ocibill.py samples/oci-plan.json --usage samples/usage.json
 ```
 
 ## Disclaimer
@@ -167,7 +166,7 @@ Estimates are approximate. Always confirm with Oracle's official cost estimator
 and your contract. Autonomous Database storage uses part B95754, the part
 Oracle's ECPU billing docs list for database storage; older Oracle documents
 use other storage parts and prices, so refresh prices before budgeting.
-Oracle and OCI are trademarks of Oracle Corporation; hisaab is an independent
+Oracle and OCI are trademarks of Oracle Corporation; ocibill is an independent
 project, not affiliated with Oracle.
 
 MIT licensed.
