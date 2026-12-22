@@ -1,6 +1,6 @@
 # Example: post the monthly cost change of an OCI Terraform PR as a comment.
 # Copy into your Terraform repo's .github/workflows/ and adjust credentials.
-name: hisaab
+name: ocibill
 
 on:
   pull_request:
@@ -24,10 +24,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install hisaab
+      - name: Install ocibill
         run: |
-          pip install "git+https://github.com/moostoopha/hisaab.git"
-          hisaab --refresh-prices   # optional: today's Oracle list prices
+          pip install "git+https://github.com/moostoopha/ocibill.git"
+          ocibill --refresh-prices   # optional: today's Oracle list prices
 
       - name: Terraform plan
         run: |
@@ -37,21 +37,21 @@ jobs:
         # env: OCI credentials (e.g. OIDC / API key from secrets) go here
 
       - name: Cost estimate
-        id: hisaab
+        id: ocibill
         run: |
           set +e
-          hisaab plan.json --format markdown --fail-over 500 > hisaab.md
+          ocibill plan.json --format markdown --fail-over 500 > ocibill.md
           echo "exit=$?" >> "$GITHUB_OUTPUT"
-          cat hisaab.md >> "$GITHUB_STEP_SUMMARY"
+          cat ocibill.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comment on PR
         uses: marocchino/sticky-pull-request-comment@v2
         with:
-          header: hisaab
-          path: hisaab.md
+          header: ocibill
+          path: ocibill.md
 
       - name: Block big increases
-        if: steps.hisaab.outputs.exit == '1'
+        if: steps.ocibill.outputs.exit == '1'
         run: |
           echo "This change adds more than 500 USD/month. Get budget sign-off first."
           exit 1

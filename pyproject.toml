@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hisaab"
+name = "ocibill"
 version = "0.3.0"
 description = "Know your cloud bill before you deploy: Terraform cost estimates, starting with Oracle Cloud (OCI)"
 readme = "README.md"
@@ -12,7 +12,7 @@ license = {text = "MIT"}
 keywords = ["terraform", "oci", "oracle-cloud", "finops", "cost-estimation", "infracost-alternative", "devops"]
 
 [project.scripts]
-hisaab = "hisaab:main"
+ocibill = "ocibill:main"
 
 [tool.setuptools]
-py-modules = ["hisaab"]
+py-modules = ["ocibill"]
