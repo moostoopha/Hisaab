@@ -47,7 +47,31 @@ ocibill plan.json                         # readable table
 ocibill plan.json --format markdown       # PR comment
 ocibill plan.json --format json           # machines
 ocibill plan.json --fail-over 500         # exit 1 if the bill grows by > 500/month
+ocibill plan.json --confirm-over 100      # stop and ask if the bill grows by > 100/month
 ```
+
+### Review before you apply
+
+`--confirm-over` does not block small changes. It only stops when a change adds
+more than your limit, shows the cost, and asks if that is expected:
+
+```bash
+ocibill plan.json --confirm-over 100 && terraform apply tfplan
+```
+
+```
+ocibill: monthly cost change +1,599.69 USD (11 resource(s) analysed)
+  +1842% on today's 86.83 USD/month for these resources
+  REVIEW: the increase is over your review limit of 100 USD/month
+ocibill: this change adds +1,599.69 USD per month, more than your review limit of 100 USD. Continue? [y/N]
+```
+
+Answer `y` to go on. In CI, where nobody can answer, it exits with code 3 and
+the Markdown comment asks the reviewer to check the cost. Add `--yes` once the
+change is approved.
+
+Every report also shows the change as a percent of what these resources cost
+today, so +200 USD reads differently on a 100 USD bill than on a 10,000 USD one.
 
 ### Usage-based costs
 

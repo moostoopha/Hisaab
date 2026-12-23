@@ -306,5 +306,72 @@ class CliTests(unittest.TestCase):
         self.assertIn("ERROR", err)
 
 
+
+
+class FakeTTY(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class ReviewAndCompareTests(unittest.TestCase):
+    def setUp(self):
+        self.plan = plan(
+            rc("oci_core_instance.old", "oci_core_instance", ["no-op"],
+               before=vm("VM.Standard.E4.Flex", 1, 8), after=vm("VM.Standard.E4.Flex", 1, 8)),
+            rc("oci_core_instance.web", "oci_core_instance", ["update"],
+               before=vm("VM.Standard.E4.Flex", 1, 8), after=vm("VM.Standard.E4.Flex", 2, 16)))
+
+    def test_current_bill_counts_unchanged_resources(self):
+        one = ocibill.current_bill(plan(self.plan["resource_changes"][1]), P)
+        both = ocibill.current_bill(self.plan, P)
+        self.assertAlmostEqual(both, 2 * one, places=2)
+
+    def test_change_percent(self):
+        self.assertAlmostEqual(ocibill.change_percent(50, 200), 25.0)
+        self.assertIsNone(ocibill.change_percent(50, 0))
+        self.assertIn("new monthly spend", ocibill.compare_text(50, 0))
+
+    def test_confirm_answers(self):
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertTrue(ocibill.confirm(150, 100, stream=FakeTTY("y\n")))
+            self.assertFalse(ocibill.confirm(150, 100, stream=FakeTTY("\n")))
+            self.assertFalse(ocibill.confirm(150, 100, stream=io.StringIO("y\n")))  # no person
+        self.assertIn("--yes", err.getvalue())
+
+    def _run(self, *args):
+        path = os.path.join(SAMPLES, "oci-plan.json")
+        out, err = io.StringIO(), io.StringIO()
+        old = sys.stdin
+        sys.stdin = io.StringIO("")
+        try:
+            with redirect_stdout(out), redirect_stderr(err):
+                code = ocibill.main([path, *args])
+        finally:
+            sys.stdin = old
+        return code, out.getvalue()
+
+    def test_confirm_over_stops_without_a_person(self):
+        code, out = self._run("--confirm-over", "100")
+        self.assertEqual(code, 3)
+        self.assertIn("REVIEW", out)
+
+    def test_confirm_over_yes_and_under_limit(self):
+        self.assertEqual(self._run("--confirm-over", "100", "--yes")[0], 0)
+        code, out = self._run("--confirm-over", "100000")
+        self.assertEqual(code, 0)
+        self.assertNotIn("REVIEW", out)
+
+    def test_markdown_and_json_show_comparison(self):
+        _, md = self._run("--format", "markdown", "--confirm-over", "100", "--yes")
+        self.assertIn("Please review", md)
+        self.assertIn("% on today's", md)
+        _, js = self._run("--format", "json")
+        data = json.loads(js)
+        self.assertGreater(data["monthly_before"], 0)
+        self.assertIsNotNone(data["change_percent"])
+        self.assertFalse(data["needs_review"])
+
+
 if __name__ == "__main__":
     unittest.main()

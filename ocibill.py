@@ -14,6 +14,7 @@ Usage:
     ocibill plan.json                          # table, exit 0
     ocibill plan.json --format markdown        # for a PR comment
     ocibill plan.json --fail-over 100          # exit 1 if the bill grows > 100/month
+    ocibill plan.json --confirm-over 100       # ask before going on if it grows > 100/month
 """
 import argparse
 import json
@@ -22,7 +23,7 @@ import re
 import sys
 import urllib.request
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 HOURS_PER_MONTH = 744          # Oracle's own cost estimator uses 744 hours/month
 PRICE_API = "https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode={cc}"
@@ -579,6 +580,40 @@ def analyse(plan, prices, usage=None, free_tier=False):
     return rows, skipped, free
 
 
+def current_bill(plan, prices, usage=None):
+    """Monthly cost of every priced resource the plan manages, before the change."""
+    per_resource = (usage or {}).get("resources") or {}
+    total = 0.0
+    for rc in (plan or {}).get("resource_changes") or []:
+        if rc.get("mode") == "data":
+            continue
+        change = rc.get("change") or {}
+        actions = change.get("actions") or []
+        if actions == ["create"] or not change.get("before"):
+            continue
+        est = estimate(rc.get("type", ""), change.get("before"), prices,
+                       per_resource.get(rc.get("address")))
+        if est is not None and est.priced:
+            total += est.monthly
+    return total
+
+
+def change_percent(delta, base):
+    """Change as a percent of today's bill, or None when there is no bill yet."""
+    if base is None or base <= 0.005:
+        return None
+    return delta / base * 100
+
+
+def compare_text(delta, base, cc="USD"):
+    pct = change_percent(delta, base)
+    if base is None:
+        return ""
+    if pct is None:
+        return "new monthly spend (nothing priced in this plan today)"
+    return f"{pct:+.0f}% on today's {base:,.2f} {cc}/month for these resources"
+
+
 def money(x, cc="USD"):
     sign = "+" if x > 0.005 else ("-" if x < -0.005 else "")
     return f"{sign}{abs(x):,.2f} {cc}"
@@ -596,9 +631,14 @@ def _price_note(free):
     return "after Always Free" if free is not None else "before discounts and free tier"
 
 
-def render_text(rows, skipped, prices, cc="USD", free=None):
+def render_text(rows, skipped, prices, cc="USD", free=None, base=None, review=None):
     lines = [f"ocibill: monthly cost change {money(totals(rows), cc)} "
-             f"({len(rows)} resource(s) analysed)", ""]
+             f"({len(rows)} resource(s) analysed)"]
+    if compare_text(totals(rows), base, cc):
+        lines.append(f"  {compare_text(totals(rows), base, cc)}")
+    if review is not None:
+        lines.append(f"  REVIEW: the increase is over your review limit of {review:g} {cc}/month")
+    lines.append("")
     if rows:
         w = max(len(r.address) for r in rows)
         for r in sorted(rows, key=lambda r: -abs(r.delta)):
@@ -619,10 +659,16 @@ def render_text(rows, skipped, prices, cc="USD", free=None):
     return "\n".join(lines)
 
 
-def render_markdown(rows, skipped, prices, cc="USD", free=None):
+def render_markdown(rows, skipped, prices, cc="USD", free=None, base=None, review=None):
     total = totals(rows)
     icon = "📈" if total > 0.005 else ("📉" if total < -0.005 else "➖")
-    lines = [f"### {icon} ocibill: {money(total, cc)} per month", "",
+    lines = [f"### {icon} ocibill: {money(total, cc)} per month", ""]
+    if compare_text(total, base, cc):
+        lines += [compare_text(total, base, cc)[:1].upper() + compare_text(total, base, cc)[1:] + ".", ""]
+    if review is not None:
+        lines += [f"> ⚠️ **Please review:** this change adds more than {review:g} {cc} per month. "
+                  "Is that expected?", ""]
+    lines += [
              "| Change | Resource | Monthly before | Monthly after | Difference |",
              "|---|---|---:|---:|---:|"]
     for r in sorted(rows, key=lambda r: -abs(r.delta)):
@@ -640,10 +686,14 @@ def render_markdown(rows, skipped, prices, cc="USD", free=None):
     return "\n".join(lines)
 
 
-def render_json(rows, skipped, prices, cc="USD", free=None):
+def render_json(rows, skipped, prices, cc="USD", free=None, base=None, review=None):
+    pct = change_percent(totals(rows), base)
     return json.dumps({
         "tool": "ocibill", "version": __version__, "currency": cc,
         "monthly_delta": round(totals(rows), 2), "price_source": prices.source,
+        "monthly_before": None if base is None else round(base, 2),
+        "change_percent": None if pct is None else round(pct, 1),
+        "needs_review": review is not None,
         "resources": [{
             "address": r.address, "type": r.type, "action": r.action,
             "monthly_before": round(r.before.monthly, 2) if r.before else None,
@@ -656,6 +706,25 @@ def render_json(rows, skipped, prices, cc="USD", free=None):
 
 
 RENDERERS = {"text": render_text, "markdown": render_markdown, "json": render_json}
+
+
+def confirm(delta, limit, cc="USD", stream=None):
+    """Ask a person to accept a cost increase. False when nobody can answer."""
+    if stream is None:
+        stream = sys.stdin
+        if not stream.isatty():  # plan came in on stdin; ask on the terminal instead
+            try:
+                stream = open("/dev/tty", encoding="utf-8")
+            except OSError:
+                pass
+    msg = (f"ocibill: this change adds {money(delta, cc)} per month, more than your review "
+           f"limit of {limit:g} {cc}.")
+    if not (hasattr(stream, "isatty") and stream.isatty()):
+        print(msg + " Review it, then re-run with --yes to accept.", file=sys.stderr)
+        return False
+    print(msg + " Continue? [y/N] ", end="", file=sys.stderr, flush=True)
+    answer = stream.readline().strip().lower()
+    return answer in ("y", "yes")
 
 
 def main(argv=None):
@@ -672,6 +741,11 @@ def main(argv=None):
                         help="apply OCI Always Free allowances and warn when a change goes over them")
     parser.add_argument("--fail-over", type=float, metavar="AMOUNT",
                         help="exit 1 if the monthly bill grows by more than AMOUNT")
+    parser.add_argument("--confirm-over", type=float, metavar="AMOUNT",
+                        help="if the monthly bill grows by more than AMOUNT, stop and ask before "
+                        "going on (exit 3 when nobody can answer, e.g. in CI)")
+    parser.add_argument("--yes", action="store_true",
+                        help="answer yes to the --confirm-over question (for scripts)")
     parser.add_argument("--refresh-prices", action="store_true",
                         help="download Oracle's current public price list into the local cache")
     parser.add_argument("--version", action="version", version=f"ocibill {__version__}")
@@ -700,11 +774,17 @@ def main(argv=None):
         result = analyse(plan, prices, usage, free_tier=args.free_tier)
         rows, skipped = result[0], result[1]
         free = result[2] if args.free_tier else None
+        base = current_bill(plan, prices, usage)
     except (OSError, ValueError) as exc:
         print(f"ocibill: ERROR - {exc}", file=sys.stderr)
         return 2
 
-    print(RENDERERS[args.format](rows, skipped, prices, args.currency, free))
+    over_review = args.confirm_over is not None and totals(rows) > args.confirm_over
+    review = args.confirm_over if over_review else None
+    print(RENDERERS[args.format](rows, skipped, prices, args.currency, free, base, review))
+    if over_review and not args.yes:
+        if not confirm(totals(rows), args.confirm_over, args.currency):
+            return 3
     if args.fail_over is not None and totals(rows) > args.fail_over:
         print(f"ocibill: monthly increase is over the limit of {args.fail_over:g} {args.currency}",
               file=sys.stderr)
